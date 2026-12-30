@@ -46,13 +46,27 @@ jobs:
           sql -d AccountingSmoke < tests/sql/FoundationSmoke.sql
           sql -d AccountingSmoke < database/002_AccountingSetup.sql
           sql -d AccountingSmoke < database/002_AccountingSetup.sql
+          sql -d AccountingSmoke < database/003_SetupConcurrency.sql
+          sql -d AccountingSmoke < database/001_AccountingFoundation.sql
+          sql -d AccountingSmoke < database/002_AccountingSetup.sql
+          sql -d AccountingSmoke < database/003_SetupConcurrency.sql
+          sql -Q 'CREATE DATABASE AccountingLegacy'
+          sql -d AccountingLegacy -Q 'CREATE TABLE dbo.ACC_LegacyOnly(Id int); CREATE TABLE dbo.HostKeep(Id int); INSERT dbo.HostKeep VALUES(1);'
+          if sql -d AccountingLegacy < database/001_AccountingFoundation.sql; then echo 'Legacy collision accepted'; exit 1; fi
+          sql -d AccountingLegacy -Q "IF OBJECT_ID(N'dbo.ACC_Company') IS NOT NULL OR (SELECT COUNT(*) FROM dbo.HostKeep)<>1 THROW 51009,'Legacy rollback failed',1;"
           sql -Q 'CREATE DATABASE AccountingBad'
           sql -d AccountingBad < database/001_AccountingFoundation.sql
           sql -d AccountingBad -Q 'CREATE TABLE dbo.ACC_Unexpected(Id int)'
           if sql -d AccountingBad < database/002_AccountingSetup.sql; then echo 'Unexpected schema accepted'; exit 1; fi
           sql -d AccountingBad -Q "IF OBJECT_ID(N'dbo.ACC_SchemaVersion') IS NOT NULL THROW 51009, 'Failed migration changed schema',1;"
           sql -d AccountingBad -Q 'DROP TABLE dbo.ACC_Unexpected'
+          sql -d AccountingBad -Q 'SET ANSI_NULLS ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON; SET ARITHABORT ON; SET CONCAT_NULL_YIELDS_NULL ON; SET QUOTED_IDENTIFIER ON; SET NUMERIC_ROUNDABORT OFF; DROP INDEX UX_ACC_Journal_Reversal ON dbo.ACC_Journal; CREATE UNIQUE INDEX UX_ACC_Journal_Reversal ON dbo.ACC_Journal(CompanyId,ReversesId) WHERE ReversesId=1;'
+          if sql -d AccountingBad < database/002_AccountingSetup.sql; then echo 'Wrong filtered key accepted'; exit 1; fi
+          sql -d AccountingBad -Q 'SET ANSI_NULLS ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON; SET ARITHABORT ON; SET CONCAT_NULL_YIELDS_NULL ON; SET QUOTED_IDENTIFIER ON; SET NUMERIC_ROUNDABORT OFF; DROP INDEX UX_ACC_Journal_Reversal ON dbo.ACC_Journal; CREATE UNIQUE INDEX UX_ACC_Journal_Reversal ON dbo.ACC_Journal(CompanyId,ReversesId) WHERE ReversesId IS NOT NULL;'
           sql -d AccountingBad < database/002_AccountingSetup.sql
+          sql -d AccountingBad -Q "INSERT dbo.ACC_Company(ExternalKey,NameEn,BaseCurrency,[Precision]) VALUES(N'upgrade',N'Upgrade fixture','KWD',3); INSERT dbo.ACC_FinancialYear(CompanyId,NameEn,StartDate,EndDate) SELECT Id,N'Preserved','20260101','20261231' FROM dbo.ACC_Company WHERE ExternalKey=N'upgrade';"
+          sql -d AccountingBad < database/003_SetupConcurrency.sql
+          sql -d AccountingBad -Q "IF NOT EXISTS(SELECT 1 FROM dbo.ACC_FinancialYear WHERE NameEn=N'Preserved' AND RowVersion IS NOT NULL) THROW 51009,'Upgrade lost data',1;"
           sql -d AccountingBad -Q 'UPDATE dbo.ACC_SchemaVersion SET SchemaHash=0x01 WHERE Version=2'
           if sql -d AccountingBad < database/002_AccountingSetup.sql; then echo 'Wrong version hash accepted'; exit 1; fi
           export ACCOUNTING_TEST_SQL="Server=127.0.0.1,1433;Database=AccountingSmoke;User ID=sa;Password=$password;Encrypt=True;TrustServerCertificate=True"

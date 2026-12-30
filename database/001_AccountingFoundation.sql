@@ -16,6 +16,14 @@ BEGIN TRY
       WHERE schema_id = SCHEMA_ID(N'dbo')
         AND name IN (N'ACC_Company', N'ACC_Branch', N'ACC_FinancialYear', N'ACC_Period',
                      N'ACC_Account', N'ACC_VoucherSequence', N'ACC_Journal', N'ACC_JournalLine', N'ACC_Audit');
+    -- Never add foundation tables alongside an unrelated legacy accounting schema.
+    IF OBJECT_ID(N'dbo.ACC_SchemaVersion', N'U') IS NULL AND EXISTS
+        (SELECT 1 FROM sys.tables WHERE schema_id=SCHEMA_ID(N'dbo') AND name LIKE N'ACC[_]%'
+         AND name NOT IN (N'ACC_Company',N'ACC_Branch',N'ACC_FinancialYear',N'ACC_Period',N'ACC_Account',
+             N'ACC_VoucherSequence',N'ACC_Journal',N'ACC_JournalLine',N'ACC_Audit'))
+        THROW 51001, 'Existing accounting schema requires an explicit migration review.', 1;
+    IF OBJECT_ID(N'dbo.ACC_SchemaVersion', N'U') IS NOT NULL AND @existing <> 9
+        THROW 51001, 'Existing accounting schema requires an explicit migration review.', 1;
     IF @existing > 0
     BEGIN
         IF @existing <> 9 OR COL_LENGTH('dbo.ACC_Company','ExternalKey') IS NULL

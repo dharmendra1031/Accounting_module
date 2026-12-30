@@ -3,7 +3,7 @@
     ViewData["Title"] = language == "ar" ? "الشركة والسنة المالية" : "Company & Financial Year";
 }
 <link rel="stylesheet" href="@Url.Content("~/_content/Dharmu.Accounting.Mvc/accounts-setup.css")" />
-<div id="acc-setup" data-api="@Url.Content("~/api/accounts/v1")" data-language="@language" dir="@(language == "ar" ? "rtl" : "ltr")" lang="@language">
+<div id="acc-setup" class="acc-module" data-api="@Url.Content("~/api/accounts/v1")" data-language="@language" dir="@(language == "ar" ? "rtl" : "ltr")" lang="@language">
     @Html.AntiForgeryToken()
     <p class="acc-loading">@(language == "ar" ? "جاري تحميل إعدادات المحاسبة…" : "Loading accounting setup…")</p>
 </div>

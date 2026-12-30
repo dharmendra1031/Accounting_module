@@ -93,16 +93,18 @@ public sealed class AccountingSetupStore
 
     public AccountingSetupPage Read(AccountingSetupScope scope)
     {
-        if (!scope.Can(AccountingSetupPermission.View)) throw new UnauthorizedAccessException("Accounting setup permission required.");
+        if (!scope.CanSetup(AccountingSetupPermission.View)) throw new UnauthorizedAccessException("Accounting setup permission required.");
         using var db = Open();
+        VerifySchema(db);
         var result = new AccountingSetupPage
         {
             Profile = scope.Profile,
-            CanAddYear = scope.Can(AccountingSetupPermission.AddYear),
-            CanEditYear = scope.Can(AccountingSetupPermission.EditYear),
-            CanAddPeriod = scope.Can(AccountingSetupPermission.AddPeriod),
-            CanGeneratePeriods = scope.Can(AccountingSetupPermission.GeneratePeriods),
-            CanLockPeriods = scope.Can(AccountingSetupPermission.LockPeriod),
+            BusinessDate = scope.BusinessDate,
+            CanAddYear = scope.CanSetup(AccountingSetupPermission.AddYear),
+            CanEditYear = scope.CanSetup(AccountingSetupPermission.EditYear),
+            CanAddPeriod = scope.CanSetup(AccountingSetupPermission.AddPeriod),
+            CanGeneratePeriods = scope.CanSetup(AccountingSetupPermission.GeneratePeriods),
+            CanLockPeriods = scope.CanSetup(AccountingSetupPermission.LockPeriod),
             CanViewSettings = scope.IsAdministrator
         };
         using (var cmd = Command(db, null, "SELECT Id,NameEn,NameAr,BaseCurrency,[Precision] FROM dbo.ACC_Company WHERE Id=@company AND IsActive=1", ("@company", scope.CompanyId)))
@@ -117,16 +119,16 @@ public sealed class AccountingSetupStore
             using var posted = Command(db, null, "SELECT TOP(1) 1 FROM dbo.ACC_Journal WHERE CompanyId=@company AND IsPosted=1", ("@company", scope.CompanyId));
             result.ReportingBasisLocked = posted.ExecuteScalar() != null;
         }
-        using (var cmd = Command(db, null, "SELECT Id,NameEn,NameAr,StartDate,EndDate FROM dbo.ACC_FinancialYear WHERE CompanyId=@company ORDER BY StartDate DESC", ("@company", scope.CompanyId)))
+        using (var cmd = Command(db, null, "SELECT Id,NameEn,NameAr,StartDate,EndDate,CONVERT(varchar(18),RowVersion,1) FROM dbo.ACC_FinancialYear WHERE CompanyId=@company ORDER BY StartDate DESC", ("@company", scope.CompanyId)))
         using (var rows = cmd.ExecuteReader())
-            while (rows.Read()) result.Years.Add(new AccountingFinancialYear { Id=rows.GetInt32(0), NameEn=rows.GetString(1), NameAr=rows.GetString(2), StartDate=rows.GetDateTime(3), EndDate=rows.GetDateTime(4) });
-        using (var cmd = Command(db, null, "SELECT Id,FinancialYearId,Name,StartDate,EndDate,IsLocked FROM dbo.ACC_Period WHERE CompanyId=@company ORDER BY StartDate DESC", ("@company", scope.CompanyId)))
+            while (rows.Read()) result.Years.Add(new AccountingFinancialYear { Id=rows.GetInt32(0), NameEn=rows.GetString(1), NameAr=rows.GetString(2), StartDate=rows.GetDateTime(3), EndDate=rows.GetDateTime(4), Version=rows.GetString(5) });
+        using (var cmd = Command(db, null, "SELECT p.Id,p.FinancialYearId,p.Name,p.StartDate,p.EndDate,p.IsLocked,CONVERT(varchar(18),p.RowVersion,1),CAST(CASE WHEN p.IsLocked=0 AND NOT EXISTS(SELECT 1 FROM dbo.ACC_Journal j JOIN dbo.ACC_Period jp ON jp.CompanyId=j.CompanyId AND jp.Id=j.PeriodId WHERE jp.CompanyId=p.CompanyId AND jp.FinancialYearId=p.FinancialYearId) AND NOT EXISTS(SELECT 1 FROM dbo.ACC_VoucherSequence v WHERE v.CompanyId=p.CompanyId AND v.FinancialYearId=p.FinancialYearId AND v.LastNumber>0) AND NOT EXISTS(SELECT 1 FROM dbo.ACC_Period lp WHERE lp.CompanyId=p.CompanyId AND lp.FinancialYearId=p.FinancialYearId AND lp.IsLocked=1) THEN 1 ELSE 0 END AS bit) FROM dbo.ACC_Period p WHERE p.CompanyId=@company ORDER BY p.StartDate DESC", ("@company", scope.CompanyId)))
         using (var rows = cmd.ExecuteReader())
-            while (rows.Read()) result.Periods.Add(new AccountingPeriod { Id=rows.GetInt32(0), FinancialYearId=rows.GetInt32(1), Name=rows.GetString(2), StartDate=rows.GetDateTime(3), EndDate=rows.GetDateTime(4), IsLocked=rows.GetBoolean(5) });
+            while (rows.Read()) result.Periods.Add(new AccountingPeriod { Id=rows.GetInt32(0), FinancialYearId=rows.GetInt32(1), Name=rows.GetString(2), StartDate=rows.GetDateTime(3), EndDate=rows.GetDateTime(4), IsLocked=rows.GetBoolean(5), Version=rows.GetString(6), CanCorrect=scope.IsAdministrator && rows.GetBoolean(7) });
         return result;
     }
 
-    public void SaveFinancialYear(AccountingSetupScope scope, int? financialYearId, string nameEn, string nameAr, DateTime startDate, DateTime endDate)
+    public void SaveFinancialYear(AccountingSetupScope scope, int? financialYearId, string nameEn, string nameAr, DateTime startDate, DateTime endDate, string? expectedVersion = null)
     {
         nameEn = Required(nameEn, 80, "Financial year name");
         nameAr = Optional(nameAr, 80);
@@ -139,12 +141,13 @@ public sealed class AccountingSetupStore
             {
                 DateTime oldStart, oldEnd;
                 string oldEn, oldAr;
-                using (var cmd = Command(db, tx, "SELECT StartDate,EndDate,NameEn,NameAr FROM dbo.ACC_FinancialYear WHERE CompanyId=@company AND Id=@id", ("@company",scope.CompanyId),("@id",financialYearId.Value)))
+                using (var cmd = Command(db, tx, "SELECT StartDate,EndDate,NameEn,NameAr,CONVERT(varchar(18),RowVersion,1) FROM dbo.ACC_FinancialYear WHERE CompanyId=@company AND Id=@id", ("@company",scope.CompanyId),("@id",financialYearId.Value)))
                 using (var rows = cmd.ExecuteReader())
                 {
                     if (!rows.Read()) throw new AccountingSetupException("Financial year not found.");
                     oldStart = rows.GetDateTime(0); oldEnd = rows.GetDateTime(1);
                     oldEn = rows.GetString(2); oldAr = rows.GetString(3);
+                    CheckVersion(expectedVersion, rows.GetString(4));
                 }
                 if ((oldStart != startDate || oldEnd != endDate) &&
                     Exists(db, tx, "SELECT 1 FROM dbo.ACC_Period WHERE CompanyId=@company AND (FinancialYearId=@id OR (StartDate<=@end AND EndDate>=@start))", ("@company",scope.CompanyId),("@id",financialYearId.Value),("@start",startDate),("@end",endDate)))
@@ -209,13 +212,17 @@ public sealed class AccountingSetupStore
         });
     }
 
-    public void SetPeriodLock(AccountingSetupScope scope,int periodId,bool locked,string? reason=null)
+    public void SetPeriodLock(AccountingSetupScope scope,int periodId,bool locked,string? reason=null,string? expectedVersion=null)
     {
         reason=locked?Optional(reason,500):Required(reason??"",500,"Reopen reason");
         Write(scope, AccountingSetupPermission.LockPeriod, (db, tx) =>
         {
-            if(!Exists(db,tx,"SELECT 1 FROM dbo.ACC_Period WHERE CompanyId=@company AND Id=@id",("@company",scope.CompanyId),("@id",periodId)))
-                throw new AccountingSetupException("Accounting period not found.");
+            using (var command = Command(db,tx,"SELECT CONVERT(varchar(18),RowVersion,1) FROM dbo.ACC_Period WHERE CompanyId=@company AND Id=@id",("@company",scope.CompanyId),("@id",periodId)))
+            {
+                var current = command.ExecuteScalar() as string;
+                if (current is null) throw new AccountingSetupException("Accounting period not found.");
+                CheckVersion(expectedVersion, current);
+            }
             if(Execute(db,tx,"UPDATE dbo.ACC_Period SET IsLocked=@locked WHERE CompanyId=@company AND Id=@id AND IsLocked<>@locked",("@company",scope.CompanyId),("@id",periodId),("@locked",locked))==1)
                 Audit(db,tx,scope,"Period",periodId,locked?"Locked":"Reopened",reason);
         });
@@ -231,6 +238,7 @@ public sealed class AccountingSetupStore
         Write(scope, AccountingSetupPermission.Administrator, (db, tx) =>
         {
             var old = ReadSettings(db, tx, scope.CompanyId);
+            CheckVersion(settings.Version, old.Version);
             if (old.ReportingBasis != basis && Exists(db, tx,
                 "SELECT 1 FROM dbo.ACC_Journal WHERE CompanyId=@company AND IsPosted=1", ("@company", scope.CompanyId)))
                 throw new AccountingSetupException("Reporting basis cannot change after posting.");
@@ -248,6 +256,65 @@ public sealed class AccountingSetupStore
         });
     }
 
+    // Correct only an unused, unlocked fiscal calendar. Never modify posted history.
+    public void EditPeriod(AccountingSetupScope scope, int periodId, string name, DateTime start, DateTime end, string expectedVersion)
+    {
+        name = Required(name, 80, "Period name");
+        start = start.Date;
+        end = end.Date;
+        if (start > end) throw new AccountingSetupException("Enter a valid period range.");
+        Write(scope, AccountingSetupPermission.Administrator, (db, tx) =>
+        {
+            var previous = ReadCorrectablePeriod(db, tx, scope, periodId, expectedVersion);
+            if (!Exists(db, tx, "SELECT 1 FROM dbo.ACC_FinancialYear WHERE CompanyId=@company AND Id=@year AND StartDate<=@start AND EndDate>=@end",
+                ("@company",scope.CompanyId),("@year",previous.FinancialYearId),("@start",start),("@end",end)))
+                throw new AccountingSetupException("Select a financial year containing the entire period.");
+            if (Exists(db, tx, "SELECT 1 FROM dbo.ACC_Period WHERE CompanyId=@company AND Id<>@id AND StartDate<=@end AND EndDate>=@start",
+                ("@company",scope.CompanyId),("@id",periodId),("@start",start),("@end",end)))
+                throw new AccountingSetupException("Accounting periods cannot overlap.");
+            if (previous.Name == name && previous.StartDate == start && previous.EndDate == end) return;
+            Execute(db,tx,"UPDATE dbo.ACC_Period SET Name=@name,StartDate=@start,EndDate=@end WHERE CompanyId=@company AND Id=@id",
+                ("@company",scope.CompanyId),("@id",periodId),("@name",name),("@start",start),("@end",end));
+            Audit(db,tx,scope,"Period",periodId,"Updated",$"{previous.Name}: {previous.StartDate:yyyy-MM-dd} to {previous.EndDate:yyyy-MM-dd} -> {name}: {start:yyyy-MM-dd} to {end:yyyy-MM-dd}");
+        });
+    }
+
+    public void RemovePeriod(AccountingSetupScope scope, int periodId, string expectedVersion)
+    {
+        Write(scope, AccountingSetupPermission.Administrator, (db, tx) =>
+        {
+            var previous = ReadCorrectablePeriod(db,tx,scope,periodId,expectedVersion);
+            Execute(db,tx,"DELETE dbo.ACC_Period WHERE CompanyId=@company AND Id=@id",("@company",scope.CompanyId),("@id",periodId));
+            Audit(db,tx,scope,"Period",periodId,"Removed",$"{previous.Name}: {previous.StartDate:yyyy-MM-dd} to {previous.EndDate:yyyy-MM-dd}");
+        });
+    }
+
+    private static AccountingPeriod ReadCorrectablePeriod(DbConnection db, DbTransaction tx, AccountingSetupScope scope, int periodId, string expectedVersion)
+    {
+        AccountingPeriod period;
+        using (var cmd = Command(db,tx,"SELECT Id,FinancialYearId,Name,StartDate,EndDate,IsLocked,CONVERT(varchar(18),RowVersion,1) FROM dbo.ACC_Period WHERE CompanyId=@company AND Id=@id",
+            ("@company",scope.CompanyId),("@id",periodId)))
+        using (var row = cmd.ExecuteReader())
+        {
+            if (!row.Read()) throw new AccountingSetupException("Accounting period not found.");
+            period = new AccountingPeriod { Id=row.GetInt32(0), FinancialYearId=row.GetInt32(1), Name=row.GetString(2),
+                StartDate=row.GetDateTime(3), EndDate=row.GetDateTime(4), IsLocked=row.GetBoolean(5), Version=row.GetString(6) };
+        }
+        CheckVersion(expectedVersion, period.Version);
+        if (period.IsLocked || Exists(db,tx,@"SELECT 1 FROM dbo.ACC_Period p WHERE p.CompanyId=@company AND p.FinancialYearId=@year AND
+                (p.IsLocked=1 OR EXISTS(SELECT 1 FROM dbo.ACC_Journal j WHERE j.CompanyId=p.CompanyId AND j.PeriodId=p.Id))
+            UNION ALL SELECT 1 FROM dbo.ACC_VoucherSequence WHERE CompanyId=@company AND FinancialYearId=@year AND LastNumber>0",
+            ("@company",scope.CompanyId),("@year",period.FinancialYearId)))
+            throw new AccountingSetupException("Only unused and unlocked fiscal calendars can be corrected.");
+        return period;
+    }
+
+    private static void CheckVersion(string? expected, string current)
+    {
+        if (string.IsNullOrEmpty(expected) || !string.Equals(expected, current, StringComparison.Ordinal))
+            throw new AccountingSetupConflictException();
+    }
+
     private static void CheckPeriodOverlap(DbConnection db,DbTransaction tx,AccountingSetupScope scope,DateTime start,DateTime end)
     {
         if(Exists(db,tx,"SELECT 1 FROM dbo.ACC_Period WHERE CompanyId=@company AND StartDate<=@end AND EndDate>=@start",("@company",scope.CompanyId),("@start",start),("@end",end)))
@@ -258,13 +325,14 @@ public sealed class AccountingSetupStore
     {
         using var cmd=Command(db,tx,"INSERT dbo.ACC_Period(CompanyId,FinancialYearId,Name,StartDate,EndDate) OUTPUT inserted.Id VALUES(@company,@year,@name,@start,@end)",("@company",scope.CompanyId),("@year",year),("@name",name),("@start",start),("@end",end));
         var id=(int)cmd.ExecuteScalar()!;
-        Audit(db,tx,scope,"Period",id,"Created");
+        Audit(db,tx,scope,"Period",id,"Created",$"{name}: {start:yyyy-MM-dd} to {end:yyyy-MM-dd}");
     }
 
     private void Write(AccountingSetupScope scope, string permission, Action<DbConnection,DbTransaction> action)
     {
-        if (!scope.Can(permission)) throw new UnauthorizedAccessException("Accounting setup permission required.");
+        if (!scope.CanSetup(permission)) throw new UnauthorizedAccessException("Accounting setup permission required.");
         using var db=Open();
+        VerifySchema(db);
         using var tx=db.BeginTransaction(IsolationLevel.Serializable);
         if(!Exists(db,tx,"SELECT 1 FROM dbo.ACC_Company WITH(UPDLOCK,HOLDLOCK) WHERE Id=@company AND IsActive=1",("@company",scope.CompanyId)))
             throw new AccountingSetupException("Accounting company not found.");
@@ -274,12 +342,12 @@ public sealed class AccountingSetupStore
 
     private static AccountingSettings ReadSettings(DbConnection db, DbTransaction? tx, int companyId)
     {
-        using var cmd = Command(db, tx, "SELECT LegalForm,RegistrationNo,TaxIdentifier,ReportingBasis,ReportingLanguage FROM dbo.ACC_CompanySettings WHERE CompanyId=@company", ("@company", companyId));
+        using var cmd = Command(db, tx, "SELECT LegalForm,RegistrationNo,TaxIdentifier,ReportingBasis,ReportingLanguage,CONVERT(varchar(18),RowVersion,1) FROM dbo.ACC_CompanySettings WHERE CompanyId=@company", ("@company", companyId));
         using var rows = cmd.ExecuteReader();
         return rows.Read() ? new AccountingSettings
         {
             LegalForm = rows.GetString(0), RegistrationNo = rows.GetString(1), TaxIdentifier = rows.GetString(2),
-            ReportingBasis = rows.GetString(3), ReportingLanguage = rows.GetString(4)
+            ReportingBasis = rows.GetString(3), ReportingLanguage = rows.GetString(4), Version = rows.GetString(5)
         } : new AccountingSettings();
     }
 
@@ -289,7 +357,7 @@ public sealed class AccountingSetupStore
             if (exists.ExecuteScalar() is null or DBNull)
                 throw new AccountingSetupException("Install the approved accounting schema before setup.");
         using var version = Command(db, null,
-            "SELECT COUNT(*) FROM dbo.ACC_SchemaVersion WHERE Version=2 AND SchemaHash=HASHBYTES('SHA2_256', N'CompanyId|int|0|0,LegalForm|nvarchar(80)|0|0,RegistrationNo|nvarchar(80)|0|0,TaxIdentifier|nvarchar(80)|0|0,ReportingBasis|nvarchar(50)|0|0,ReportingLanguage|nvarchar(20)|0|0') AND (SELECT MAX(Version) FROM dbo.ACC_SchemaVersion)=2");
+            "SELECT COUNT(*) FROM dbo.ACC_SchemaVersion WHERE Version=3 AND SchemaHash=HASHBYTES('SHA2_256', N'ACC_FinancialYear.RowVersion|rowversion;ACC_Period.RowVersion|rowversion;ACC_CompanySettings.RowVersion|rowversion') AND (SELECT MAX(Version) FROM dbo.ACC_SchemaVersion)=3 AND EXISTS(SELECT 1 FROM dbo.ACC_SchemaVersion WHERE Version=2 AND SchemaHash=HASHBYTES('SHA2_256', N'CompanyId|int|0|0,LegalForm|nvarchar(80)|0|0,RegistrationNo|nvarchar(80)|0|0,TaxIdentifier|nvarchar(80)|0|0,ReportingBasis|nvarchar(50)|0|0,ReportingLanguage|nvarchar(20)|0|0')) AND EXISTS(SELECT 1 FROM dbo.ACC_SchemaVersion WHERE Version=1 AND ScriptName=N'001_AccountingFoundation') AND (SELECT COUNT(*) FROM sys.columns WHERE object_id IN (OBJECT_ID(N'dbo.ACC_FinancialYear'),OBJECT_ID(N'dbo.ACC_Period'),OBJECT_ID(N'dbo.ACC_CompanySettings')) AND name=N'RowVersion' AND system_type_id=189 AND is_nullable=0)=3");
         if ((int)version.ExecuteScalar()! != 1)
             throw new AccountingSetupException("Accounting schema version does not match this module.");
     }

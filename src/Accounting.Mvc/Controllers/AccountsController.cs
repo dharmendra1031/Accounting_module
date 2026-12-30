@@ -15,7 +15,7 @@ public sealed class AccountsController : Controller
             return View("~/Views/Accounts/Index.cshtml"); // Standalone foundation preview only.
 
         var scope = accessor.GetCurrent();
-        if (scope is null || !scope.Can(AccountingSetupPermission.View))
+        if (scope is null || !scope.CanSetup(AccountingSetupPermission.View))
             return StatusCode(403);
 
         return RedirectToAction(nameof(AccountsSetupController.Index), "AccountsSetup");

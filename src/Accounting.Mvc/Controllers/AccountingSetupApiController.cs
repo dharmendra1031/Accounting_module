@@ -22,7 +22,7 @@ public sealed class AccountingSetupApiController : ControllerBase
     {
         if(!input.StartDate.HasValue||!input.EndDate.HasValue)
             return BadRequest(new {message="Start and end dates are required."});
-        store.SaveFinancialYear(scope,id,input.NameEn??"",input.NameAr??"",input.StartDate.Value,input.EndDate.Value);
+        store.SaveFinancialYear(scope,id,input.NameEn??"",input.NameAr??"",input.StartDate.Value,input.EndDate.Value,input.Version);
         return Ok(new {message="Financial year saved."});
     });
 
@@ -35,6 +35,22 @@ public sealed class AccountingSetupApiController : ControllerBase
         return Ok(new {message="Accounting period saved."});
     });
 
+    [HttpPut("periods/{id:int}"), ValidateAntiForgeryToken]
+    public IActionResult EditPeriod(int id, PeriodInput input) => Handle(AccountingSetupPermission.Administrator, (store, scope) =>
+    {
+        if (!input.StartDate.HasValue || !input.EndDate.HasValue)
+            return BadRequest(new { message = "Start and end dates are required." });
+        store.EditPeriod(scope, id, input.Name ?? "", input.StartDate.Value, input.EndDate.Value, input.Version ?? "");
+        return Ok(new { message = "Accounting period saved." });
+    });
+
+    [HttpPost("periods/{id:int}/remove"), ValidateAntiForgeryToken]
+    public IActionResult RemovePeriod(int id, VersionInput input) => Handle(AccountingSetupPermission.Administrator, (store, scope) =>
+    {
+        store.RemovePeriod(scope, id, input.Version ?? "");
+        return Ok(new { message = "Accounting period removed." });
+    });
+
     [HttpPost("years/{id:int}/generate"), ValidateAntiForgeryToken]
     public IActionResult Generate(int id) => Handle(AccountingSetupPermission.GeneratePeriods,(store,scope)=>
     {
@@ -45,8 +61,9 @@ public sealed class AccountingSetupApiController : ControllerBase
     [HttpPost("periods/{id:int}/lock"), ValidateAntiForgeryToken]
     public IActionResult Lock(int id,LockInput input) => Handle(AccountingSetupPermission.LockPeriod,(store,scope)=>
     {
-        store.SetPeriodLock(scope,id,input.Locked,input.Reason);
-        return Ok(new {message=input.Locked?"Period locked.":"Period reopened."});
+        if (!input.Locked.HasValue) return BadRequest(new { message = "Select a lock state." });
+        store.SetPeriodLock(scope,id,input.Locked.Value,input.Reason,input.Version);
+        return Ok(new {message=input.Locked.Value?"Period locked.":"Period reopened."});
     });
 
     [HttpPost("settings"), ValidateAntiForgeryToken]
@@ -61,29 +78,34 @@ public sealed class AccountingSetupApiController : ControllerBase
         var provider=HttpContext.RequestServices;
         var scope=provider.GetService<IAccountingSetupContextAccessor>()?.GetCurrent();
         var store=provider.GetService<AccountingSetupStore>();
-        if(scope is null || store is null || !scope.Can(permission))
+        if(scope is null || store is null || !scope.CanSetup(permission))
             return StatusCode(403,new {message="Accounting setup access is not permitted."});
         try { return action(store,scope); }
+        catch(AccountingSetupConflictException e){return Conflict(new {message=e.Message});}
         catch(AccountingSetupException e){return BadRequest(new {message=e.Message});}
         catch(UnauthorizedAccessException){return StatusCode(403,new {message="Accounting setup access is not permitted."});}
     }
 
-    public sealed class YearInput
+    public class VersionInput
+    {
+        public string? Version { get; set; }
+    }
+    public sealed class YearInput : VersionInput
     {
         public string? NameEn {get;set;}
         public string? NameAr {get;set;}
         public DateTime? StartDate {get;set;}
         public DateTime? EndDate {get;set;}
     }
-    public sealed class PeriodInput
+    public sealed class PeriodInput : VersionInput
     {
         public string? Name {get;set;}
         public DateTime? StartDate {get;set;}
         public DateTime? EndDate {get;set;}
     }
-    public sealed class LockInput
+    public sealed class LockInput : VersionInput
     {
-        public bool Locked {get;set;}
+        public bool? Locked {get;set;}
         public string? Reason {get;set;}
     }
 }

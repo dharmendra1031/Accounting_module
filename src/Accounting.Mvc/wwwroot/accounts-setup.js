@@ -6,7 +6,7 @@
   const language = root.dataset.language || "en";
   const t = window.AccountingUi.translator(language);
   const token = root.querySelector('input[name="__RequestVerificationToken"]')?.value || "";
-  let model = null, yearId = null, editingId = null, lockedPeriod = null, busy = false, showYearForm = false, showPeriodForm = false;
+  let model = null, yearId = null, editingId = null, editingVersion = null, periodEditing = null, lockedPeriod = null, periodAction = 'lock', busy = false, showYearForm = false, showPeriodForm = false;
   root.innerHTML = `
     <header class="acc-header">
       <div><h1 id="acc-title">${t("Company & Financial Year")}</h1><p class="acc-muted" id="acc-subtitle">${t("Set your fiscal calendar and accounting preferences.")}</p></div>
@@ -17,7 +17,7 @@
       <button type="button" class="acc-tab" id="acc-calendar-tab" role="tab" aria-controls="acc-calendar" aria-selected="true">${t("Financial year & periods")}</button>
       <button type="button" class="acc-tab" id="acc-settings-tab" role="tab" aria-controls="acc-settings" aria-selected="false" tabindex="-1">${t("Accounting settings")}</button>
     </nav>
-    <p id="acc-message" class="acc-message" role="status"></p>
+    <div id="acc-message-home"><p id="acc-message" class="acc-message" role="status"></p></div>
     <section id="acc-calendar" role="tabpanel" aria-labelledby="acc-calendar-tab">
       <section class="acc-panel">
         <div class="acc-section-head"><div><h2 id="acc-year-title">${t("Financial years")}</h2><p class="acc-muted">${t("Manage the start and end dates of each financial year.")}</p></div><button id="acc-add-year" class="acc-btn" type="button" data-manage hidden>${t("Add financial year")}</button></div>
@@ -37,9 +37,11 @@
           <div><h2>${t("Accounting periods")}</h2><p class="acc-muted">${t("Create monthly periods or define a custom date range.")}</p></div>
           <div class="acc-year-select"><label for="acc-year-filter">${t("Financial year")}</label><select id="acc-year-filter" aria-label="${t("Financial year")}"></select></div>
         </div>
+        <p id="acc-calendar-gap" class="acc-muted" hidden>${t("Calendar has uncovered dates.")}</p>
         <div id="acc-period-controls" data-manage hidden>
           <div class="acc-actions acc-period-actions"><button type="button" class="acc-btn" id="acc-generate">${t("Generate monthly periods")}</button><button type="button" class="acc-btn secondary" id="acc-add-period">${t("Add custom period")}</button></div>
           <form id="acc-period-form" hidden>
+            <h3 id="acc-period-form-title" hidden>${t("Edit accounting period")}</h3>
             <div class="acc-grid">
               <label><span>${t("Period name")} <em>*</em></span><input name="name" maxlength="80" placeholder="e.g. 2027-01" required></label>
               <label><span>${t("Start date")} <em>*</em></span><input name="startDate" type="text" data-acc-date inputmode="numeric" placeholder="dd-MM-yyyy" maxlength="10" autocomplete="off" dir="ltr" required></label>
@@ -81,15 +83,14 @@
   const formatDate = window.AccountingUi.formatDate;
   const formData = form => window.AccountingUi.readForm(form,t);
   window.AccountingUi.bindDateInputs(root);
-  function message(text, error=false) {
+  function message(text, error=false, form=null) {
+    if (error && form) form.insertBefore(msg, form.querySelector(".acc-actions"));
+    else $("acc-message-home").append(msg);
     msg.textContent=text ? t(text) : ""; msg.classList.toggle("error",error);
     msg.setAttribute("role",error?"alert":"status");
   }
   async function request(path, method="GET", data) {
-    const result=await fetch(api+path,{method,credentials:"same-origin",headers:{Accept:"application/json",...(method==="GET"?{}:{"Content-Type":"application/json","RequestVerificationToken":token})},...(data===undefined?{}:{body:JSON.stringify(data)})});
-    let body={}; try{ body=await result.json(); }catch{}
-    if(!result.ok) throw new Error(body.message || (result.status===403?"Accounting access is not permitted.":"Unable to save. Please check the details and try again."));
-    return body;
+    return window.AccountingUi.request(api+path, token, method, data);
   }
   function cell(tr,value,cls) {
     const td=document.createElement("td");
@@ -119,7 +120,7 @@
     for(const period of periods){
       const start=dateValue(period.startDate), end=dateValue(period.endDate);
       if(cursor<start)return {start:cursor,end:addDays(start,-1)};
-      if(cursor<=end)cursor=addDays(end,1);
+      if(cursor<=end){if(end>=last)return null;cursor=addDays(end,1);}
       if(cursor>last)return null;
     }
     return cursor<=last?{start:cursor,end:last}:null;
@@ -144,8 +145,20 @@
       try { await refresh(); message(result.message || "Saved."); }
       catch { message("Saved successfully. Refresh the page to see the latest values."); }
     }catch(error){
-      message(error.message,true);
-      if($("acc-lock-dialog").open){$("acc-dialog-message").hidden=false;$("acc-dialog-message").textContent=t(error.message);}
+      const form=focus?.closest("form");
+      if($("acc-lock-dialog").open){
+        $("acc-dialog-message").hidden=false;$("acc-dialog-message").textContent=t(error.message);
+      } else {
+        let detail=error.message;
+        if (error.fields && form) {
+          const fieldName=Object.keys(error.fields)[0]?.split(".").pop()?.toLowerCase();
+          const field=[...form.elements].find(el=>el.name?.toLowerCase()===fieldName);
+          if(field){field.setAttribute("aria-invalid","true");focus=field;}
+          const validation=Object.values(error.fields).flat()[0];
+          if(typeof validation==="string")detail=validation;
+        }
+        message(detail,true,form);
+      }
       if(focus)focus.focus();
     }
     finally{writeState(false);}
@@ -159,14 +172,15 @@
     $("acc-year-title").textContent=t(open?(editingId?"Edit financial year":"New financial year"):"Financial years");
   }
   function resetYear() {
-    editingId=null;
+    editingId=null; editingVersion=null;
+    message('');
     yearForm.reset();
     yearForm.elements.startDate.readOnly=false;
     yearForm.elements.endDate.readOnly=false;
     setYearForm(!model?.years.length);
   }
   function editYear(year) {
-    editingId=year.id;yearForm.elements.nameEn.value=year.nameEn;
+    editingId=year.id;editingVersion=year.version;message('');yearForm.elements.nameEn.value=year.nameEn;
     yearForm.elements.nameAr.value=year.nameAr || "";
     yearForm.elements.startDate.value=formatDate(year.startDate);yearForm.elements.endDate.value=formatDate(year.endDate);
     const hasPeriods=model.periods.some(period=>period.financialYearId===year.id);
@@ -176,13 +190,21 @@
   }
   function renderPeriods() {
     const body=$("acc-periods");body.replaceChildren();
-    $("acc-period-action").hidden=!model.canLockPeriods;
     const selected=model.periods.filter(p=>p.financialYearId===yearId).sort((a,b)=>dateValue(a.startDate).localeCompare(dateValue(b.startDate)));
-    if(!selected.length)empty(body,yearId?"No periods yet. Generate monthly periods or add a custom period.":"Create a financial year first.",model.canLockPeriods?5:4);
+    const showActions=model.canLockPeriods||selected.some(p=>p.canCorrect);
+    $("acc-period-action").hidden=!showActions;
+    if(!selected.length)empty(body,yearId?"No periods yet. Generate monthly periods or add a custom period.":"Create a financial year first.",showActions?5:4);
     for(const p of selected){
       const tr=document.createElement("tr");cell(tr,p.name);dateCells(tr,p);
       const badge=document.createElement("span");badge.className="acc-pill"+(p.isLocked?" locked":"");badge.textContent=t(p.isLocked?"Locked":"Open");cell(tr,badge);
-      if(model.canLockPeriods)cell(tr,button(p.isLocked?"Reopen":"Lock",()=>openLock(p)),"acc-right");
+      if(showActions){
+        const actions=document.createElement("div");actions.className="acc-row-actions";
+        if(p.canCorrect){
+          actions.append(button("Edit",()=>editPeriod(p)),button("Remove",()=>openRemove(p)));
+        }
+        if(model.canLockPeriods)actions.append(button(p.isLocked?"Reopen":"Lock",()=>openLock(p)));
+        cell(tr,actions,"acc-right");
+      }
       body.append(tr);
     }
     const year=model.years.find(y=>y.id===yearId);
@@ -190,11 +212,13 @@
     const start=year?new Date(dateValue(year.startDate)+"T00:00:00Z"):null;
     const end=year?new Date(dateValue(year.endDate)+"T00:00:00Z"):null;
     const months=start&&end?(end.getUTCFullYear()-start.getUTCFullYear())*12+end.getUTCMonth()-start.getUTCMonth()+1:0;
-    $("acc-period-controls").hidden=!gap || !(model.canAddPeriod||(model.canGeneratePeriods&&!selected.length&&months<=24));
+    $("acc-calendar-gap").hidden=!gap||!selected.length;
+    $("acc-period-controls").hidden=!periodEditing&&(!gap || !(model.canAddPeriod||(model.canGeneratePeriods&&!selected.length&&months<=24)));
     $("acc-generate").hidden=!model.canGeneratePeriods||selected.length>0||showPeriodForm||months>24;
     $("acc-generate").disabled=busy||!model.canGeneratePeriods||!gap||selected.length>0;
     $("acc-add-period").hidden=showPeriodForm||!model.canAddPeriod;
-    periodForm.hidden=!gap||!showPeriodForm||!model.canAddPeriod;
+    periodForm.hidden=!periodEditing&&(!gap||!showPeriodForm||!model.canAddPeriod);
+    $("acc-period-form-title").hidden=!periodEditing;
     if(year){
       for(const name of ["startDate","endDate"]){periodForm.elements[name].dataset.minDate=dateValue(year.startDate);periodForm.elements[name].dataset.maxDate=dateValue(year.endDate);}
     }
@@ -243,16 +267,16 @@
         yearFilter.add(new Option(localName(y.nameEn,y.nameAr),String(y.id)));
       }
       if(!model.years.some(y=>y.id===yearId)){
-        const today=new Date().toISOString().slice(0,10);
+        const today=dateValue(model.businessDate);
         yearId=(model.years.find(y=>dateValue(y.startDate)<=today&&dateValue(y.endDate)>=today)||model.years[0]).id;
       }
       yearFilter.value=String(yearId);
     }
     renderPeriods();writeState(busy);
   }
-  async function refresh(){model=await request("/setup");render();}
+  async function refresh(){const state=await request("/setup");if(!state.company||!Array.isArray(state.years)||!Array.isArray(state.periods))throw new Error('Invalid response from the accounting server.');model=state;render();}
   function openLock(period){
-    lockedPeriod=period;
+    lockedPeriod=period;periodAction="lock";
     $("acc-dialog-message").hidden=true;
     $("acc-dialog-message").textContent="";
     $("acc-lock-title").textContent=t(period.isLocked?"Reopen accounting period":"Lock accounting period");
@@ -262,21 +286,50 @@
     $("acc-lock-confirm").textContent=t(period.isLocked?"Reopen period":"Lock period");
     $("acc-lock-dialog").showModal();
   }
+  function editPeriod(period) {
+    message("");
+    periodEditing=period;showPeriodForm=true;
+    periodForm.elements.name.value=period.name;
+    periodForm.elements.startDate.value=formatDate(period.startDate);
+    periodForm.elements.endDate.value=formatDate(period.endDate);
+    renderPeriods();periodForm.elements.name.focus();
+  }
+  function openRemove(period) {
+    periodAction="remove";lockedPeriod=period;
+    $("acc-dialog-message").hidden=true;
+    $("acc-lock-title").textContent=t("Remove accounting period");
+    $("acc-lock-description").textContent=t("Remove this unused period? The change is recorded in audit history.")+" ("+period.name+")";
+    $("acc-reason-label").hidden=true;
+    const reason=$("acc-lock-form").elements.reason;reason.value="";reason.required=false;
+    $("acc-lock-confirm").textContent=t("Remove");
+    $("acc-lock-dialog").showModal();
+  }
   $("acc-lock-cancel").addEventListener("click",()=> $("acc-lock-dialog").close());
   $("acc-lock-form").addEventListener("submit",e=>{
     e.preventDefault();if(!lockedPeriod)return;
     const p=lockedPeriod, reason=e.currentTarget.elements.reason.value;
+    if(periodAction==="remove"){
+      write("/periods/"+p.id+"/remove","POST",{version:p.version},()=>{periodEditing=null;showPeriodForm=false;periodForm.reset();$("acc-lock-dialog").close();});
+      return;
+    }
     if(p.isLocked&&!reason.trim()) {e.currentTarget.elements.reason.focus();return;}
-    write("/periods/"+p.id+"/lock","POST",{locked:!p.isLocked,reason},()=> $("acc-lock-dialog").close());
+    write("/periods/"+p.id+"/lock","POST",{locked:!p.isLocked,reason,version:p.version},()=> $("acc-lock-dialog").close());
   });
-  yearForm.addEventListener("submit",e=>{e.preventDefault();const data=formData(yearForm);if(!data)return;const id=editingId;write(id?"/years/"+id:"/years",id?"PUT":"POST",data,()=>{editingId=null;yearForm.reset();yearForm.elements.startDate.readOnly=false;yearForm.elements.endDate.readOnly=false;showYearForm=false;yearId=null;},yearForm.elements.nameEn);});
+  yearForm.addEventListener("submit",e=>{e.preventDefault();const data=formData(yearForm);if(!data)return;const id=editingId;if(id)data.version=editingVersion;write(id?"/years/"+id:"/years",id?"PUT":"POST",data,()=>{editingId=null;editingVersion=null;yearForm.reset();yearForm.elements.startDate.readOnly=false;yearForm.elements.endDate.readOnly=false;showYearForm=false;yearId=null;},yearForm.elements.nameEn);});
   $("acc-cancel-edit").addEventListener("click",resetYear);
-  $("acc-add-year").addEventListener("click",()=>{editingId=null;yearForm.reset();yearForm.elements.startDate.readOnly=false;yearForm.elements.endDate.readOnly=false;setYearForm(true);yearForm.elements.nameEn.focus();});
+  $("acc-add-year").addEventListener("click",()=>{editingId=null;editingVersion=null;message("");yearForm.reset();yearForm.elements.startDate.readOnly=false;yearForm.elements.endDate.readOnly=false;setYearForm(true);yearForm.elements.nameEn.focus();});
   yearForm.elements.startDate.addEventListener("change",()=>{const iso=window.AccountingUi.parseDate(yearForm.elements.startDate.value);if(!yearForm.elements.nameEn.value && iso)yearForm.elements.nameEn.value="FY "+iso.slice(0,4);});
-  yearFilter.addEventListener("change",()=>{yearId=Number(yearFilter.value)||null;periodForm.reset();showPeriodForm=false;renderPeriods();});
-  periodForm.addEventListener("submit",e=>{e.preventDefault();const data=formData(periodForm);if(yearId&&data)write("/years/"+yearId+"/periods","POST",data,()=>{periodForm.reset();showPeriodForm=false;},periodForm.elements.name);});
+  yearFilter.addEventListener("change",()=>{yearId=Number(yearFilter.value)||null;periodEditing=null;message("");periodForm.reset();showPeriodForm=false;renderPeriods();});
+  periodForm.addEventListener("submit",e=>{
+    e.preventDefault();const data=formData(periodForm);if(!yearId||!data)return;
+    const editing=periodEditing;
+    if(editing)data.version=editing.version;
+    write(editing?"/periods/"+editing.id:"/years/"+yearId+"/periods",editing?"PUT":"POST",data,
+      ()=>{periodEditing=null;periodForm.reset();showPeriodForm=false;},periodForm.elements.name);
+  });
   $("acc-generate").addEventListener("click",()=>{if(yearId)write("/years/"+yearId+"/generate","POST",{},()=>{periodForm.reset();showPeriodForm=false;});});
   $("acc-add-period").addEventListener("click",()=>{
+    periodEditing=null;message("");
     const year=model.years.find(y=>y.id===yearId);
     const periods=model.periods.filter(p=>p.financialYearId===yearId).sort((a,b)=>dateValue(a.startDate).localeCompare(dateValue(b.startDate)));
     const gap=firstGap(year,periods);
@@ -288,22 +341,19 @@
     periodForm.elements.name.value=gap.start.slice(0,7);
     showPeriodForm=true;renderPeriods();periodForm.elements.name.focus();
   });
-  $("acc-cancel-period").addEventListener("click",()=>{showPeriodForm=false;periodForm.reset();renderPeriods();});
+  $("acc-cancel-period").addEventListener("click",()=>{periodEditing=null;showPeriodForm=false;message("");periodForm.reset();renderPeriods();});
   settingsForm.addEventListener("submit",e=>{
     e.preventDefault();
-    const data=formData(settingsForm);
+    const data=formData(settingsForm);if(!data)return;
+    data.version=model.settings.version;
     if(model.reportingBasisLocked)data.reportingBasis=model.settings.reportingBasis;
     write("/settings","POST",data,null,settingsForm.elements.legalForm);
   });
   const tabs=[$("acc-calendar-tab"),$("acc-settings-tab")];
   function selectTab(i){if(tabs[i].hidden)return;tabs.forEach((tab,j)=>{tab.setAttribute("aria-selected",String(i===j));tab.tabIndex=i===j?0:-1;$(tab.getAttribute("aria-controls")).hidden=i!==j;}); $("acc-title").textContent=t(i?"Accounting Settings":"Company & Financial Year");$("acc-subtitle").textContent=t(i?"Manage reporting preferences and legal details.":"Set your fiscal calendar and accounting preferences.");message("");}
   tabs.forEach((tab,i)=>{tab.addEventListener("click",()=>selectTab(i));tab.addEventListener("keydown",e=>{if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&!tabs[1-i].hidden){e.preventDefault();selectTab(1-i);tabs[1-i].focus();}});});
-  for(const form of [yearForm,periodForm,settingsForm])form.addEventListener("keydown",e=>{
-    if(e.key!=="Enter"||e.target.tagName!=="INPUT")return;
-    const items=Array.from(form.querySelectorAll("input,select")).filter(el=>!el.disabled&&!el.hidden&&!el.readOnly);
-    const index=items.indexOf(e.target);
-    if(index>=0&&index<items.length-1){e.preventDefault();items[index+1].focus();}
-  });
+  root.addEventListener("input",e=>e.target.removeAttribute("aria-invalid"));
+  for(const form of [yearForm,periodForm,settingsForm])window.AccountingUi.bindEnterNavigation(form);
   writeState(true);
   refresh().then(()=>{writeState(false);message("");}).catch(e=>{message(e.message,true);writeState(true);root.querySelectorAll("input,select,button").forEach(el=>el.disabled=true);});
 })();

@@ -79,3 +79,13 @@ Checked current source, both migration scripts, setup UI/API, existing automated
 | P2-10 / Phase 3 gate | Setup-specific CSS, request/permission logic and keyboard handling currently live in setup bundle. Copying these into chart/currency/cost centre screens will create inconsistent UI and duplicated code; only setup was browser-tested. | Extract only actual common style/request/form helpers; reuse native controls and host layout, no extra design system or framework. Verify real desktop/mobile/RTL, keyboard navigation, permissions, save errors on each Phase 3 screen. |
 
 P2-01 is an integration contract to verify with each host, P2-09 is a posting gate, and P2-10 is a reuse gate. P2-02 through P2-08 are current source/flow findings. Phase 1–2 corrections should be tested before moving to voucher posting; scope-specific permissions, migration and safe fiscal correction should precede Phase 3. No code or live database changed by this audit.
+
+### Phase 2 correction implementation
+
+- P2-02: independent permission checks, with setup-specific view/action checks at service and route; no new role system.
+- P2-03/04: ordered scripts 001–003; preflight legacy collision, verify actual FK, unique key/filter and CHECK definitions on predecessor, preserve data, skip already applied predecessor scripts. Version 3 adds SQL Server RowVersion to FY, period and settings only. Runtime rejects unsupported schema on reads/writes. Never run a partial or unordered script set.
+- P2-05/06: admin can edit/remove only an entirely unused, unlocked calendar's periods, with audit and company-scoped row version. Used calendar protected; stale edits return 409; explicit lock state required. Existing period editor and dialog reused.
+- P2-07/08: shared request/validation handling, inline errors, date range audit, trusted host business date; no false successful save on an HTML login response.
+- P2-10: share scoped CSS and keyboard/request/date helpers when new pages are added. P2-01 and P2-09 remain host mapping and actual posting gates respectively; do not enable host integration or financial posting before those tests.
+
+Regression execution and evidence are recorded in CI; this is not a release or live-database migration.

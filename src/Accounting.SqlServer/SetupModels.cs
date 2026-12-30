@@ -14,6 +14,7 @@ public sealed class AccountingCompany
 
 public sealed class AccountingFinancialYear
 {
+    public string Version { get; set; } = "";
     public int Id { get; set; }
     public string NameEn { get; set; } = "";
     public string NameAr { get; set; } = "";
@@ -23,6 +24,8 @@ public sealed class AccountingFinancialYear
 
 public sealed class AccountingPeriod
 {
+    public string Version { get; set; } = "";
+    public bool CanCorrect { get; set; }
     public int Id { get; set; }
     public int FinancialYearId { get; set; }
     public string Name { get; set; } = "";
@@ -33,6 +36,7 @@ public sealed class AccountingPeriod
 
 public sealed class AccountingSettings
 {
+    public string Version { get; set; } = "new";
     public string LegalForm { get; set; } = "";
     public string RegistrationNo { get; set; } = "";
     public string TaxIdentifier { get; set; } = "";
@@ -42,6 +46,7 @@ public sealed class AccountingSettings
 
 public sealed class AccountingSetupPage
 {
+    public DateTime BusinessDate { get; set; }
     public AccountingCompany Company { get; set; } = new AccountingCompany();
     public AccountingSettings? Settings { get; set; }
     public AccountingCompanyProfile? Profile { get; set; }
@@ -88,7 +93,7 @@ public sealed class AccountingSetupScope
 {
     private readonly HashSet<string> permissions;
     public AccountingSetupScope(int companyId, string actor, bool isAdministrator,
-        IEnumerable<string>? permissions = null, string language = "en", AccountingCompanyProfile? profile = null)
+        IEnumerable<string>? permissions = null, string language = "en", AccountingCompanyProfile? profile = null, DateTime? businessDate = null)
     {
         if (companyId <= 0 || string.IsNullOrWhiteSpace(actor) || actor.Length > 128)
             throw new ArgumentException("Invalid accounting scope.");
@@ -98,6 +103,7 @@ public sealed class AccountingSetupScope
         this.permissions = new HashSet<string>(permissions ?? Array.Empty<string>(), StringComparer.Ordinal);
         Language = language.StartsWith("ar", StringComparison.OrdinalIgnoreCase) ? "ar" : "en";
         Profile = profile;
+        BusinessDate = (businessDate ?? DateTime.Today).Date;
     }
 
     public int CompanyId { get; }
@@ -105,13 +111,21 @@ public sealed class AccountingSetupScope
     public bool IsAdministrator { get; }
     public string Language { get; }
     public AccountingCompanyProfile? Profile { get; }
+    public DateTime BusinessDate { get; }
 
     public bool Can(string permission) =>
         IsAdministrator || (permission != AccountingSetupPermission.Administrator &&
-            permissions.Contains(AccountingSetupPermission.View) && permissions.Contains(permission));
+            permissions.Contains(permission));
+
+    public bool CanSetup(string permission) => Can(AccountingSetupPermission.View) && Can(permission);
 }
 
-public sealed class AccountingSetupException : Exception
+public class AccountingSetupException : Exception
 {
     public AccountingSetupException(string message) : base(message) { }
+}
+
+public sealed class AccountingSetupConflictException : AccountingSetupException
+{
+    public AccountingSetupConflictException() : base("This record has changed. Refresh and try again.") { }
 }

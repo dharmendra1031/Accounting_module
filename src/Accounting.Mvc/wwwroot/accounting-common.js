@@ -106,7 +106,19 @@ window.AccountingUi = (() => {
   "Financial year name is required.": "اسم السنة المالية مطلوب.",
   "Period name is required.": "اسم الفترة مطلوب.",
   "Input is too long.": "النص المدخل طويل جداً.",
-  "Accounting company not found.": "الشركة المحاسبية غير موجودة."
+  "Accounting company not found.": "الشركة المحاسبية غير موجودة.",
+  "This record has changed. Refresh and try again.": "تم تعديل السجل. حدّث الصفحة وحاول مرة أخرى.",
+  "Session expired. Sign in again, then retry.": "انتهت الجلسة. سجّل الدخول مجدداً ثم حاول مرة أخرى.",
+  "Invalid response from the accounting server.": "استجابة غير صالحة من خادم المحاسبة.",
+  "Check the highlighted values and try again.": "تحقق من القيم المحددة وحاول مرة أخرى.",
+  "Edit accounting period": "تعديل الفترة المحاسبية",
+  "Remove": "إزالة",
+  "Remove accounting period": "إزالة الفترة المحاسبية",
+  "Remove this unused period? The change is recorded in audit history.": "هل تريد إزالة هذه الفترة غير المستخدمة؟ سيتم تسجيل التغيير.",
+  "Accounting period removed.": "تمت إزالة الفترة المحاسبية.",
+  "Only unused and unlocked fiscal calendars can be corrected.": "يمكن تصحيح التقويم غير المستخدم وغير المغلق فقط.",
+  "Select a lock state.": "حدد حالة الإغلاق.",
+  "Calendar has uncovered dates.": "توجد تواريخ غير مغطاة في التقويم."
 };
   function translator(language) {
     return text => language === "ar" ? (arabic[text] || text) : text;
@@ -119,7 +131,7 @@ window.AccountingUi = (() => {
 
   function parseDate(value) {
     const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value || "");
-    if (!match) return null;
+    if (!match || match[3] === "0000") return null;
     const iso = match[3] + "-" + match[2] + "-" + match[1];
     const date = new Date(iso + "T00:00:00Z");
     return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === iso ? iso : null;
@@ -157,5 +169,49 @@ window.AccountingUi = (() => {
     return result;
   }
 
-  return { translator, formatDate, parseDate, bindDateInputs, readForm };
+  async function request(url, token, method = "GET", data) {
+    const response = await fetch(url, {
+      method, credentials: "same-origin",
+      headers: { Accept: "application/json", ...(method === "GET" ? {} : {
+        "Content-Type": "application/json", "RequestVerificationToken": token
+      }) },
+      ...(data === undefined ? {} : { body: JSON.stringify(data) })
+    });
+    if (response.redirected || response.status === 401)
+      throw new Error("Session expired. Sign in again, then retry.");
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("json")) {
+      if (response.status === 403) throw new Error("Accounting access is not permitted.");
+      throw new Error("Invalid response from the accounting server.");
+    }
+    let body;
+    try { body = await response.json(); }
+    catch { throw new Error("Invalid response from the accounting server."); }
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      throw new Error("Invalid response from the accounting server.");
+    if (!response.ok) {
+      const error = new Error(body.message || (response.status === 403 ? "Accounting access is not permitted." :
+        body.errors ? "Check the highlighted values and try again." : "Unable to save. Please check the details and try again."));
+      error.fields = body.errors;
+      throw error;
+    }
+    if (method !== "GET" && typeof body.message !== "string")
+      throw new Error("Invalid response from the accounting server.");
+    return body;
+  }
+
+  function bindEnterNavigation(form) {
+    form.addEventListener("keydown", e => {
+      if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+      const fields = [...form.querySelectorAll("input,select")].filter(el =>
+        !el.disabled && !el.readOnly && !el.hidden && el.type !== "hidden" && el.getClientRects().length);
+      const index = fields.indexOf(e.target);
+      if (index >= 0 && index < fields.length - 1) {
+        e.preventDefault();
+        fields[index + 1].focus();
+      }
+    });
+  }
+
+  return { translator, formatDate, parseDate, bindDateInputs, readForm, request, bindEnterNavigation };
 })();

@@ -23,3 +23,6 @@ One versioned set of packages (Core, SQL Server, MVC, optional XBRL and legacy a
 6. Monitor exceptions and reconciliation; keep posting disabled if any failed mapping. Never send regulator filing automatically.
 
 No live source/database changes are allowed during this module build. Spare Parts remains untouched until separate approved pilot. Main remains unchanged until release is approved.
+
+### Schema version 3
+In a reviewed disposable database or authorized backed-up target, apply database scripts in ascending order: 001_AccountingFoundation.sql, 002_AccountingSetup.sql, 003_SetupConcurrency.sql. Re-running the ordered set is supported; never apply only a later script to an unknown database. 003 preserves existing rows and adds three RowVersion columns; use module binaries matching version 3. Runtime rejects an incompatible schema rather than writing. Future upgrades must keep verified predecessor stamps and skip already-applied migration scripts. Stop the application during migration.
