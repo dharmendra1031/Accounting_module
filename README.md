@@ -1,15 +1,17 @@
 # Accounting Module
 
-Reusable double-entry accounting and XBRL for .NET applications. SQL Server, independent ACC_ tables, and one accounting engine. Fresh implementation with no client data or client-specific source code.
+Reusable double-entry accounting and XBRL for .NET applications. SQL Server, independent ACC_ tables, one accounting engine and a shared UI. Fresh implementation with no client data or client-specific source code.
 
-## Status
-Phase 1 foundation is implemented and CI-tested: shared core validator, initial SQL schema and small MVC preview. Full Accounting + XBRL specification now documents later phases. Phase 2 and later are not yet implemented. No production financial posting, regulator filing or client integration is enabled.
+## Current scope
+Phase 1 foundation: common validator, nine baseline tables and MVC preview. Phase 2 adds company and branch registration, accounting settings, financial years/periods and lock/reopen using a shared portable setup UI. No real voucher posting, client integration or XBRL filing is enabled. See CI for current test status.
 
-## Start here
-[Complete engineering documentation](docs/README.md): scope, 27 reference sections, full accounting/XBRL extensions, table/column reference, workflows, UI, reports, interfaces, security, coding algorithms, testing, deployment, decisions and phase gates.
-
-```sh
+## Run the test demo
+Install database/001_AccountingFoundation.sql and database/002_AccountingSetup.sql in a **disposable** SQL Server database named AccountingDemo. Configure a test connection through environment variables, never commit credentials:
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:AccountingDemoSql = '<test connection string with Database=AccountingDemo>'
 dotnet run --project samples/Accounting.Demo
-dotnet run --project tests/Accounting.Core.Tests
 ```
-Initial SQL migration only in a disposable reviewed test database. main is default/stable; development is active work.
+Open /Accounts/Setup from localhost. With no connection, the demo only displays the foundation preview. Actual client hosts supply their existing authenticated context and connection; the demo is not a production login. main is default/stable, development active.
+
+[Complete engineering documentation](docs/README.md).

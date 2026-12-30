@@ -1,0 +1,255 @@
+using System;
+using System.Data;
+using System.Data.Common;
+using System.Globalization;
+
+namespace Accounting.SqlServer;
+
+public sealed class AccountingSetupStore
+{
+    private readonly Func<DbConnection> connect;
+    public AccountingSetupStore(Func<DbConnection> connect) => this.connect = connect ?? throw new ArgumentNullException(nameof(connect));
+
+    // Trusted installer/host bootstrap; not a public MVC endpoint.
+    public int RegisterCompany(string externalKey, string nameEn, string nameAr, string baseCurrency, int precision, string actor = "Installer")
+    {
+        actor = Required(actor, 128, "Actor");
+        externalKey = Required(externalKey, 100, "Company key");
+        nameEn = Required(nameEn, 150, "Company name");
+        nameAr = Optional(nameAr, 150);
+        baseCurrency = Required(baseCurrency, 3, "Base currency").ToUpperInvariant();
+        if (baseCurrency.Length != 3 || precision < 0 || precision > 4 ||
+            baseCurrency[0] < 'A' || baseCurrency[0] > 'Z' || baseCurrency[1] < 'A' || baseCurrency[1] > 'Z' || baseCurrency[2] < 'A' || baseCurrency[2] > 'Z')
+            throw new AccountingSetupException("Enter a three-letter currency and precision from 0 to 4.");
+        using var db = Open();
+        using var tx = db.BeginTransaction(IsolationLevel.Serializable);
+        using (var find = Command(db, tx, "SELECT Id,BaseCurrency,[Precision],IsActive FROM dbo.ACC_Company WITH(UPDLOCK,HOLDLOCK) WHERE ExternalKey=@key", ("@key", externalKey)))
+        using (var row = find.ExecuteReader())
+        {
+            if (row.Read())
+            {
+                var id = row.GetInt32(0);
+                if (!row.GetBoolean(3)) throw new AccountingSetupException("Accounting company is inactive.");
+                if (row.GetString(1) != baseCurrency || row.GetByte(2) != precision)
+                    throw new AccountingSetupException("Existing company currency or precision differs.");
+                row.Close();
+                tx.Commit();
+                return id;
+            }
+        }
+        using var insert = Command(db, tx, "INSERT dbo.ACC_Company(ExternalKey,NameEn,NameAr,BaseCurrency,[Precision]) OUTPUT inserted.Id VALUES(@key,@en,@ar,@currency,@precision)",
+            ("@key", externalKey), ("@en", nameEn), ("@ar", nameAr), ("@currency", baseCurrency), ("@precision", precision));
+        var result = (int)insert.ExecuteScalar()!;
+        Audit(db, tx, new AccountingSetupScope(result, actor, true), "Company", result, "Created");
+        tx.Commit();
+        return result;
+    }
+
+    // Trusted host provisioning. Branch is a location, never a second legal company.
+    public int RegisterBranch(AccountingSetupScope scope,string externalKey,string nameEn,string nameAr)
+    {
+        externalKey=Required(externalKey,100,"Branch key"); nameEn=Required(nameEn,150,"Branch name"); nameAr=Optional(nameAr,150);
+        var id=0;
+        Write(scope,(db,tx)=>
+        {
+            using var find=Command(db,tx,"SELECT Id FROM dbo.ACC_Branch WHERE CompanyId=@company AND ExternalKey=@key",("@company",scope.CompanyId),("@key",externalKey));
+            var existing=find.ExecuteScalar();
+            if(existing!=null){id=(int)existing;return;}
+            using var insert=Command(db,tx,"INSERT dbo.ACC_Branch(CompanyId,ExternalKey,NameEn,NameAr) OUTPUT inserted.Id VALUES(@company,@key,@en,@ar)",("@company",scope.CompanyId),("@key",externalKey),("@en",nameEn),("@ar",nameAr));
+            id=(int)insert.ExecuteScalar()!;
+            Audit(db,tx,scope,"Branch",id,"Created");
+        });
+        return id;
+    }
+
+    public AccountingSetupPage Read(AccountingSetupScope scope)
+    {
+        using var db = Open();
+        var result = new AccountingSetupPage { CanManage = scope.CanManage };
+        using (var cmd = Command(db, null, "SELECT Id,NameEn,NameAr,BaseCurrency,[Precision] FROM dbo.ACC_Company WHERE Id=@company AND IsActive=1", ("@company", scope.CompanyId)))
+        using (var rows = cmd.ExecuteReader())
+        {
+            if (!rows.Read()) throw new AccountingSetupException("Accounting company not found.");
+            result.Company = new AccountingCompany { Id=rows.GetInt32(0), NameEn=rows.GetString(1), NameAr=rows.GetString(2), BaseCurrency=rows.GetString(3), Precision=rows.GetByte(4) };
+        }
+        using (var cmd = Command(db, null, "SELECT LegalForm,RegistrationNo,TaxIdentifier,ReportingBasis,ReportingLanguage FROM dbo.ACC_CompanySettings WHERE CompanyId=@company", ("@company", scope.CompanyId)))
+        using (var rows = cmd.ExecuteReader())
+            if (rows.Read()) result.Settings = new AccountingSettings { LegalForm=rows.GetString(0), RegistrationNo=rows.GetString(1), TaxIdentifier=rows.GetString(2), ReportingBasis=rows.GetString(3), ReportingLanguage=rows.GetString(4) };
+        using (var cmd = Command(db, null, "SELECT Id,NameEn,NameAr,StartDate,EndDate FROM dbo.ACC_FinancialYear WHERE CompanyId=@company ORDER BY StartDate DESC", ("@company", scope.CompanyId)))
+        using (var rows = cmd.ExecuteReader())
+            while (rows.Read()) result.Years.Add(new AccountingFinancialYear { Id=rows.GetInt32(0), NameEn=rows.GetString(1), NameAr=rows.GetString(2), StartDate=rows.GetDateTime(3), EndDate=rows.GetDateTime(4) });
+        using (var cmd = Command(db, null, "SELECT Id,FinancialYearId,Name,StartDate,EndDate,IsLocked FROM dbo.ACC_Period WHERE CompanyId=@company ORDER BY StartDate DESC", ("@company", scope.CompanyId)))
+        using (var rows = cmd.ExecuteReader())
+            while (rows.Read()) result.Periods.Add(new AccountingPeriod { Id=rows.GetInt32(0), FinancialYearId=rows.GetInt32(1), Name=rows.GetString(2), StartDate=rows.GetDateTime(3), EndDate=rows.GetDateTime(4), IsLocked=rows.GetBoolean(5) });
+        return result;
+    }
+
+    public void SaveFinancialYear(AccountingSetupScope scope, int? financialYearId, string nameEn, string nameAr, DateTime startDate, DateTime endDate)
+    {
+        nameEn = Required(nameEn, 80, "Financial year name");
+        nameAr = Optional(nameAr, 80);
+        startDate = startDate.Date; endDate = endDate.Date;
+        if (startDate > endDate) throw new AccountingSetupException("Enter a valid financial year date range.");
+        Write(scope, (db, tx) =>
+        {
+            if (financialYearId.HasValue)
+            {
+                DateTime oldStart, oldEnd;
+                using (var cmd = Command(db, tx, "SELECT StartDate,EndDate FROM dbo.ACC_FinancialYear WHERE CompanyId=@company AND Id=@id", ("@company",scope.CompanyId),("@id",financialYearId.Value)))
+                using (var rows = cmd.ExecuteReader())
+                {
+                    if (!rows.Read()) throw new AccountingSetupException("Financial year not found.");
+                    oldStart = rows.GetDateTime(0); oldEnd = rows.GetDateTime(1);
+                }
+                if ((oldStart != startDate || oldEnd != endDate) &&
+                    Exists(db, tx, "SELECT 1 FROM dbo.ACC_Period WHERE CompanyId=@company AND (FinancialYearId=@id OR (StartDate<=@end AND EndDate>=@start))", ("@company",scope.CompanyId),("@id",financialYearId.Value),("@start",startDate),("@end",endDate)))
+                    throw new AccountingSetupException("Year dates cannot change when accounting periods exist.");
+            }
+            if (Exists(db, tx, "SELECT 1 FROM dbo.ACC_FinancialYear WHERE CompanyId=@company AND Id<>@id AND StartDate<=@end AND EndDate>=@start", ("@company",scope.CompanyId),("@id",financialYearId ?? 0),("@start",startDate),("@end",endDate)))
+                throw new AccountingSetupException("Financial years cannot overlap.");
+            var args = new (string, object)[] { ("@company",scope.CompanyId),("@id",financialYearId ?? 0),("@en",nameEn),("@ar",nameAr),("@start",startDate),("@end",endDate) };
+            var id = financialYearId ?? 0;
+            if (financialYearId.HasValue)
+                Execute(db, tx, "UPDATE dbo.ACC_FinancialYear SET NameEn=@en,NameAr=@ar,StartDate=@start,EndDate=@end WHERE CompanyId=@company AND Id=@id",args);
+            else
+            {
+                using var insert = Command(db,tx,"INSERT dbo.ACC_FinancialYear(CompanyId,NameEn,NameAr,StartDate,EndDate) OUTPUT inserted.Id VALUES(@company,@en,@ar,@start,@end)",args);
+                id=(int)insert.ExecuteScalar()!;
+            }
+            Audit(db,tx,scope,"FinancialYear",id,financialYearId.HasValue?"Updated":"Created");
+        });
+    }
+
+    public void CreatePeriod(AccountingSetupScope scope, int financialYearId, string name, DateTime startDate, DateTime endDate)
+    {
+        name = Required(name,80,"Period name"); startDate=startDate.Date; endDate=endDate.Date;
+        if(startDate>endDate) throw new AccountingSetupException("Enter a valid period range.");
+        Write(scope,(db,tx) =>
+        {
+            if(!Exists(db,tx,"SELECT 1 FROM dbo.ACC_FinancialYear WHERE CompanyId=@company AND Id=@year AND StartDate<=@start AND EndDate>=@end",("@company",scope.CompanyId),("@year",financialYearId),("@start",startDate),("@end",endDate)))
+                throw new AccountingSetupException("Select a financial year containing the entire period.");
+            CheckPeriodOverlap(db,tx,scope,startDate,endDate);
+            InsertPeriod(db,tx,scope,financialYearId,name,startDate,endDate);
+        });
+    }
+
+    public void GenerateMonthlyPeriods(AccountingSetupScope scope,int financialYearId)
+    {
+        Write(scope,(db,tx) =>
+        {
+            DateTime start,end;
+            using(var cmd=Command(db,tx,"SELECT StartDate,EndDate FROM dbo.ACC_FinancialYear WHERE CompanyId=@company AND Id=@id",("@company",scope.CompanyId),("@id",financialYearId)))
+            using(var rows=cmd.ExecuteReader())
+            {
+                if(!rows.Read()) throw new AccountingSetupException("Financial year not found.");
+                start=rows.GetDateTime(0); end=rows.GetDateTime(1);
+            }
+            CheckPeriodOverlap(db,tx,scope,start,end);
+            if((end.Year-start.Year)*12+end.Month-start.Month+1>24) throw new AccountingSetupException("Use manual periods for years spanning more than 24 months.");
+            while(true)
+            {
+                var last=new DateTime(start.Year,start.Month,DateTime.DaysInMonth(start.Year,start.Month));
+                if(last>end) last=end;
+                InsertPeriod(db,tx,scope,financialYearId,start.ToString("yyyy-MM",CultureInfo.InvariantCulture),start,last);
+                if(last==end) break;
+                start=last.AddDays(1);
+            }
+        });
+    }
+
+    public void SetPeriodLock(AccountingSetupScope scope,int periodId,bool locked,string? reason=null)
+    {
+        reason=locked?Optional(reason,500):Required(reason??"",500,"Reopen reason");
+        Write(scope,(db,tx) =>
+        {
+            if(!Exists(db,tx,"SELECT 1 FROM dbo.ACC_Period WHERE CompanyId=@company AND Id=@id",("@company",scope.CompanyId),("@id",periodId)))
+                throw new AccountingSetupException("Accounting period not found.");
+            if(Execute(db,tx,"UPDATE dbo.ACC_Period SET IsLocked=@locked WHERE CompanyId=@company AND Id=@id AND IsLocked<>@locked",("@company",scope.CompanyId),("@id",periodId),("@locked",locked))==1)
+                Audit(db,tx,scope,"Period",periodId,locked?"Locked":"Reopened",reason);
+        });
+    }
+
+    public void SaveSettings(AccountingSetupScope scope,AccountingSettings settings)
+    {
+        var legal=Optional(settings.LegalForm,80); var reg=Optional(settings.RegistrationNo,80);
+        var tax=Optional(settings.TaxIdentifier,80); var basis=Required(settings.ReportingBasis,50,"Reporting basis");
+        var language=Required(settings.ReportingLanguage,20,"Reporting language");
+        if(basis!="Unspecified" && basis!="Accrual" && basis!="Cash") throw new AccountingSetupException("Select a reporting basis.");
+        if(language!="EN" && language!="AR" && language!="Both") throw new AccountingSetupException("Select a reporting language.");
+        Write(scope,(db,tx) =>
+        {
+            var args=new (string,object)[]{("@company",scope.CompanyId),("@legal",legal),("@reg",reg),("@tax",tax),("@basis",basis),("@language",language)};
+            if(Execute(db,tx,"UPDATE dbo.ACC_CompanySettings SET LegalForm=@legal,RegistrationNo=@reg,TaxIdentifier=@tax,ReportingBasis=@basis,ReportingLanguage=@language WHERE CompanyId=@company",args)==0)
+                Execute(db,tx,"INSERT dbo.ACC_CompanySettings(CompanyId,LegalForm,RegistrationNo,TaxIdentifier,ReportingBasis,ReportingLanguage) VALUES(@company,@legal,@reg,@tax,@basis,@language)",args);
+            Audit(db,tx,scope,"CompanySettings",scope.CompanyId,"Updated");
+        });
+    }
+
+    private static void CheckPeriodOverlap(DbConnection db,DbTransaction tx,AccountingSetupScope scope,DateTime start,DateTime end)
+    {
+        if(Exists(db,tx,"SELECT 1 FROM dbo.ACC_Period WHERE CompanyId=@company AND StartDate<=@end AND EndDate>=@start",("@company",scope.CompanyId),("@start",start),("@end",end)))
+            throw new AccountingSetupException("Accounting periods cannot overlap.");
+    }
+
+    private static void InsertPeriod(DbConnection db,DbTransaction tx,AccountingSetupScope scope,int year,string name,DateTime start,DateTime end)
+    {
+        using var cmd=Command(db,tx,"INSERT dbo.ACC_Period(CompanyId,FinancialYearId,Name,StartDate,EndDate) OUTPUT inserted.Id VALUES(@company,@year,@name,@start,@end)",("@company",scope.CompanyId),("@year",year),("@name",name),("@start",start),("@end",end));
+        var id=(int)cmd.ExecuteScalar()!;
+        Audit(db,tx,scope,"Period",id,"Created");
+    }
+
+    private void Write(AccountingSetupScope scope,Action<DbConnection,DbTransaction> action)
+    {
+        if(!scope.CanManage) throw new UnauthorizedAccessException("Accounting setup permission required.");
+        using var db=Open();
+        using var tx=db.BeginTransaction(IsolationLevel.Serializable);
+        if(!Exists(db,tx,"SELECT 1 FROM dbo.ACC_Company WITH(UPDLOCK,HOLDLOCK) WHERE Id=@company AND IsActive=1",("@company",scope.CompanyId)))
+            throw new AccountingSetupException("Accounting company not found.");
+        action(db,tx);
+        tx.Commit();
+    }
+
+    private DbConnection Open()
+    {
+        var db=connect();
+        try { db.Open(); return db; }
+        catch { db.Dispose(); throw; }
+    }
+
+    private static DbCommand Command(DbConnection db,DbTransaction? tx,string sql,params (string Key,object Value)[] args)
+    {
+        var cmd=db.CreateCommand(); cmd.Transaction=tx; cmd.CommandText=sql;
+        foreach(var arg in args)
+        {
+            var p=cmd.CreateParameter(); p.ParameterName=arg.Key; p.Value=arg.Value;
+            if(arg.Value is DateTime) p.DbType=DbType.Date;
+            cmd.Parameters.Add(p);
+        }
+        return cmd;
+    }
+
+    private static bool Exists(DbConnection db,DbTransaction tx,string sql,params (string,object)[] args)
+    { using var cmd=Command(db,tx,sql,args); return cmd.ExecuteScalar()!=null; }
+
+    private static int Execute(DbConnection db,DbTransaction tx,string sql,params (string,object)[] args)
+    { using var cmd=Command(db,tx,sql,args); return cmd.ExecuteNonQuery(); }
+
+    private static void Audit(DbConnection db,DbTransaction tx,AccountingSetupScope scope,string entity,int id,string eventName,string? details=null)
+    {
+        Execute(db,tx,"INSERT dbo.ACC_Audit(CompanyId,Entity,EntityId,EventName,Actor,Details) VALUES(@company,@entity,@id,@event,@actor,@details)",("@company",scope.CompanyId),("@entity",entity),("@id",id),("@event",eventName),("@actor",scope.Actor),("@details",(object?)details??DBNull.Value));
+    }
+
+    private static string Required(string value,int max,string label)
+    {
+        var text=Optional(value,max);
+        if(text.Length==0) throw new AccountingSetupException(label+" is required.");
+        return text;
+    }
+
+    private static string Optional(string? value,int max)
+    {
+        var text=(value??"").Trim();
+        if(text.Length>max) throw new AccountingSetupException("Input is too long.");
+        return text;
+    }
+}

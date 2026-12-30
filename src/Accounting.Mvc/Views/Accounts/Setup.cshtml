@@ -1,0 +1,9 @@
+@{
+    ViewData["Title"] = "Company & Financial Year";
+}
+<link rel="stylesheet" href="@Url.Content("~/_content/Dharmu.Accounting.Mvc/accounts-setup.css")" />
+<div id="acc-setup" data-api="@Url.Content("~/api/accounts/v1")" aria-live="polite">
+    @Html.AntiForgeryToken()
+    <p class="acc-loading">Loading accounting setup…</p>
+</div>
+<script defer src="@Url.Content("~/_content/Dharmu.Accounting.Mvc/accounts-setup.js")"></script>

@@ -24,11 +24,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: SQL Server disposable schema smoke
         shell: bash
         run: |
           password="LocalTest-$(openssl rand -hex 16)!"
-          docker run -d --name accounting-sql -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$password" mcr.microsoft.com/mssql/server:2022-latest
+          echo "::add-mask::$password"
+          docker run -d --name accounting-sql -p 127.0.0.1:1433:1433 -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$password" mcr.microsoft.com/mssql/server:2022-latest
           trap 'docker rm -f accounting-sql >/dev/null 2>&1 || true' EXIT
           sql() { docker exec -i accounting-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$password" -C -b "$@"; }
           for i in {1..60}; do if sql -Q 'SELECT 1' >/dev/null 2>&1; then break; fi; sleep 2; done
@@ -36,3 +43,26 @@ jobs:
           sql -d AccountingSmoke < database/001_AccountingFoundation.sql
           sql -d AccountingSmoke < database/001_AccountingFoundation.sql
           sql -d AccountingSmoke < tests/sql/FoundationSmoke.sql
+          sql -d AccountingSmoke < database/002_AccountingSetup.sql
+          sql -d AccountingSmoke < database/002_AccountingSetup.sql
+          sql -Q 'CREATE DATABASE AccountingBad'
+          sql -d AccountingBad < database/001_AccountingFoundation.sql
+          sql -d AccountingBad -Q 'CREATE TABLE dbo.ACC_Unexpected(Id int)'
+          if sql -d AccountingBad < database/002_AccountingSetup.sql; then echo 'Unexpected schema accepted'; exit 1; fi
+          sql -d AccountingBad -Q "IF OBJECT_ID(N'dbo.ACC_SchemaVersion') IS NOT NULL THROW 51009, 'Failed migration changed schema',1;"
+          export ACCOUNTING_TEST_SQL="Server=127.0.0.1,1433;Database=AccountingSmoke;User ID=sa;Password=$password;Encrypt=True;TrustServerCertificate=True"
+          dotnet run --project tests/Accounting.SqlServer.Tests/Accounting.SqlServer.Tests.csproj -c Release
+          dotnet build samples/Accounting.Demo/Accounting.Demo.csproj -c Release
+          npm install --no-save playwright@1.58.0
+          npx playwright install --with-deps chromium
+          ASPNETCORE_ENVIRONMENT=Development AccountingDemoSql="$ACCOUNTING_TEST_SQL" dotnet run --project samples/Accounting.Demo/Accounting.Demo.csproj -c Release --no-build --urls http://127.0.0.1:5077 > /tmp/accounting-demo.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/accounting-demo.log; docker rm -f accounting-sql >/dev/null 2>&1 || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:5077/api/accounts/v1/setup >/dev/null && break; sleep 1; done
+          node tests/browser/setup-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase2-ui-screenshots
+          path: artifacts/setup-ui
+          if-no-files-found: ignore

@@ -9,5 +9,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Accounting.Core/Accounting.Core.csproj" />
+    <ProjectReference Include="../Accounting.SqlServer/Accounting.SqlServer.csproj" />
   </ItemGroup>
 </Project>

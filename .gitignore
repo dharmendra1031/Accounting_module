@@ -7,3 +7,5 @@ TestResults/
 *.nupkg
 *.snupkg
 appsettings.Local.json
+node_modules/
+artifacts/
