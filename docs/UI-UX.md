@@ -1,6 +1,6 @@
 # 04 — Screen and UX contract
 
-Design: reuse host layout/theme, one Accounts sidebar/menu with Setup, Vouchers, Parties, Reports, XBRL (if enabled). Compact white forms, readable dark text, shared components, no decorative dashboard cards with zero values. English/Arabic + RTL. Native controls, optional label, required *, Enter to next appropriate field, Arrow Up/Down and Enter for lists, Escape closes lookup, focus restored. Keyboard support must not accidentally submit or bypass validation. One search popup reused where large master lists warrant it.
+Design: reuse host layout/theme, one Accounts sidebar/menu with Setup, Vouchers, Parties, Reports, XBRL (if enabled). One shared HTML/vanilla JS/CSS bundle across MVC5 and Core; thin host mount only. Compact white forms, readable dark text, shared components, no decorative dashboard cards with zero values. English/Arabic + RTL. Native controls, optional label, required *, Enter to next appropriate field, Arrow Up/Down and Enter for lists, Escape closes lookup, focus restored. Keyboard support must not accidentally submit or bypass validation. One search popup reused where large master lists warrant it.
 
 | Screen | Fields / filters | Actions and behavior |
 |---|---|---|
@@ -36,3 +36,15 @@ Design: reuse host layout/theme, one Accounts sidebar/menu with Setup, Vouchers,
 | Submission History | channel, reference, receipt, status/error, date | manual portal workflow; acknowledged≠accepted; rejection new version; unknown status reconcile before retry |
 
 Reports: date selection auto loads, no Search button; Summary/Details toggle, date presets, branch/party/account/category only when appropriate, server pagination, stable totals using same cutoff. Fixed print/PDF templates, centered company header regardless name length, correct branch and number, repeated column headers, no meaningless repeated technical notes. Historical prints use stored original amounts. Reports/controls must not inherit separate invoice layouts accidentally.
+
+## Premium yet simple design rules (confirmed)
+- Premium means alignment, typography, clear hierarchy and consistent spacing, not decorative cards, animations, shadows or oversized empty boxes. Inherit host font/colors/hover to avoid a separate-looking module. Scoped CSS uses host tokens with readable defaults: dark text, 14–15px labels/field text, larger headings, consistent input heights around 36–40px on desktop and accessible targets. Avoid low-contrast disabled fields that hide values.
+- One-screen form by default. Primary Save or Save & Print in a predictable position, secondary Cancel/History without interstitial screens. Ordinary authorized accounting uses Save & Post/Print; Draft exists only where useful, not a forced stage. Historical prints use original values.
+- Autofill authorized company/branch, currency, business date, voucher number preview, mapped account and default cash/bank when valid. If only one eligible option, select it. Never re-enter data already available from host. Unknown choice needs one clear selector, not a wizard.
+- Required fields always visible. Optional advanced fields (FX, cost centre, manual reference, tax or legal details) only when applicable. COA normal balance defaults from account type, exceptions permitted. User sees valid options; server verifies scope/status.
+- One shared voucher editor with transaction-specific labels/rows/validation; Receipt/Payment show party/account + cash/bank + amount by default, not giant journal grid. Contra source, destination and amount; journal grid only where multiple accounting lines required. Shared search/select popup, Enter/Arrow/Escape, no duplicated modal.
+- Form errors near field and preserve values; focus first invalid field; prevent double save while processing. No moving header or giant status banner. Show history/print/reverse only when relevant and permitted. Confirm consequential reversal/reopen, not ordinary save.
+- One report workspace: date selector, conditional branch/party filters, Summary/Details, totals and Print/Export. Auto-load on selection, debounce/cancel pending calls, no Search button. Consistent table/header; fixed prints centered and correctly paginated.
+- RTL, responsive and keyboard tests on real rendered screens; contrast, visible focus, accessible labels, no page-wide horizontal scrolling except table region. Match host look rather than introducing a new framework.
+
+Acceptance: review an actual screenshot and click-by-click flow for each screen family. Reuse visual elements, dimensions, spacing, hover and focus. Keep business validation, remove needless steps.

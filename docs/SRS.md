@@ -1,7 +1,7 @@
 # 01 — Scope and functional requirements
 
 ## Goal
-A reusable accounting module distributed as versioned .NET libraries plus fixed report assets, with SQL Server schema installed into each host database. A standalone sample application exists only to develop and test the module. The same accounting engine supports ASP.NET Core MVC and, through a compatible UI adapter, MVC 5; JSON APIs may expose the same services to other frontends.
+A reusable accounting module distributed as versioned .NET libraries plus fixed report assets, with SQL Server schema installed into each host database. A standalone sample application exists only to develop and test the module. One portable HTML/vanilla JavaScript/CSS UI bundle serves Core MVC and MVC 5 through thin host routes and a mount in the existing layout. The same .NET service and canonical SQL posting routine serve both; JSON contracts may also be used by Flutter where enabled.
 
 ## Baseline: complete reference behavior
 - S01 Company profile, existing host company/branch linkage, fiscal year, periodic date ranges, monthly generation, locks and settings.
@@ -30,7 +30,7 @@ Quotation/order/draft does not post by default. No reimplementation of inventory
 
 ## Success criteria
 - An independent module can be installed once into multiple hosts and updated by version.
-- Every posted journal is balanced, period-locked, scoped and immutable. One source event, one journal for each defined recognition event. Concurrent/retried operations never double post.
+- Every posted journal is balanced, date-valid, restricted to an open period at posting, scoped and immutable. One journal per defined recognition purpose/leg, with a stable unique source key. A transfer may have linked balanced branch legs only when branch-level books require them. Concurrent/retried operations never double post.
 - Existing operational flows retain their normal Save/Print experience. The host's code has only a small integration hook per economic event.
 - Financial statements reconcile to GL; related party, bank, stock and supplier balances reconcile where enabled.
 - Every enabled XBRL output passes applicable conformance and rule validation, binds approved financial data and exact bytes, and displays filing state accurately. Generic validation is not a claim of statutory acceptance.

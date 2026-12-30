@@ -26,3 +26,5 @@
 6. Commit/push development only, record last passing commit. Do not merge main or integrate client until approved.
 
 Planned project layers in INTEGRATION.md. Feature files by functional area, no massive all-in-one controller/one view for every screen; no compulsory abstraction for each class. New package/project only if code reuse or compatibility demonstrably needs it.
+
+Before each affected phase, satisfy the resolved design corrections in GAP-AUDIT.md. Shared UI mount and one SQL posting routine are mandatory; any new mandatory screen/table requires demonstrated business need. Real policy/license/regulator gates remain tracked in DECISIONS.md.

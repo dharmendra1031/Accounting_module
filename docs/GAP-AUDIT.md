@@ -39,3 +39,23 @@ Audited development commit 02af8b7 (16 specification files + tested Phase 1 foun
 
 ## Recommendation
 Fix G01–G07 decisions in the docs before detailed coding; other gates before their respective feature phases. Start Phase 2 small with trusted host company registration, fiscal year/periods and settings. No new accounting-specific customer master, POS, inventory, login, or production installation. New underlying tables only when required for an actual financial invariant or regulatory evidence. This is not a release sign-off.
+
+## Design resolution log — v1.1
+All identified architecture/logic contradictions now have explicit design decisions in canonical docs. The audit above remains historical evidence, not additional requirements overriding the revised documents.
+
+| Gap | Decision recorded in | Implementation gate |
+|---|---|---|
+| G01 | WORKFLOWS, INTEGRATION, CODING, SECURITY | Phase 4/7 single SQL procedure and real rollback verification |
+| G02 | WORKFLOWS, DATABASE, CODING | Phase 2 legal company mapping; Phase 7 branch transfer tests |
+| G03 | WORKFLOWS, DATABASE, CODING | Phase 5/8 one-party leaf and separate advances |
+| G04 | WORKFLOWS, CODING, REPORTS | Phase 4/5 approved cutover and reconciliation |
+| G05 | REPORTS, CODING, WORKFLOWS | Phase 6/10 opening and close fixtures |
+| G06 | WORKFLOWS, DATABASE, INTEGRATION, CODING | Phase 4/7 unique year/type number and canonical purpose/leg keys |
+| G07 | DATABASE, INTEGRATION, TESTING | Phase 5 source-ID uniqueness |
+| G08 | WORKFLOWS, DECISIONS | approved source tax/cost/GRNI policy per host before enabling |
+| G09 | DATABASE, SECURITY, CODING | real posting DB write boundary before any financial posting |
+| G10 | DATABASE, DEPLOYMENT, ROADMAP | Phase 2 exact migration version contract |
+| G11 | XBRL, CODING, TESTING | Phase 11/12 statement-first mapping, duplicate fact prevention |
+| G12 | XBRL, DECISIONS | external licensing, actual official taxonomy and regulator fixture required; no fabricated acceptance |
+
+Other findings: 40-line cap, canonical voucher codes, RateToBase, bigint EntityId, cross-framework compatibility all assigned in DATABASE/CODING/TESTING. Premium simple UI, shared UI and report families, feature-gated optional extensions, no duplicated account/host masters, no unnecessary approvals: UI-UX, INTEGRATION, REPORTS, SECURITY. No Phase 2+ code changed in this documentation revision. Implementation and external policy/license approval remain separate gates.

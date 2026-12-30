@@ -3,7 +3,7 @@
 ## Keep code small
 - Accounting.Core (netstandard2.0): calculations, model/validator, interfaces and neutral DTOs.
 - Accounting.SqlServer (netstandard2.0): parameterized persistence, transaction and migration support; host supplies DbConnection factory. Avoid binding entire engine to EF version or a particular host model.
-- Accounting.Mvc (net8.0 Razor Class Library): shared Controllers/Views/CSS/JS, fixed report assets, host layout and user context. Legacy MVC 5 uses a thin compatible presentation/host adapter; don't duplicate accounting rules.
+- Accounting.Mvc (net8.0 Razor Class Library): Core-host mount/routes, shared framework-neutral HTML/vanilla JS/CSS module bundle, fixed report assets, host layout/context. MVC 5 adapter serves exactly the same UI bundle with thin MVC5 routes. One frontend implementation, no duplicate Razor pages, no second site or React build.
 - Accounting.Xbrl: optional taxonomy/validation/report export functionality, uses same posted statement snapshots and auth. Implement only after licensing and processor compatibility review.
 - samples/Accounting.Demo: only synthetic local/test database; never a second production login/site.
 - tests: runnable core, real SQL and test host browser suite. No unnecessary separate service, event bus, microservice, cache or network hop.
@@ -28,21 +28,21 @@ services.AddAccounting(options => {
 | VoucherService | SaveDraft(scope,voucher input,rowVersion?); Post(scope,id,token); SaveAndPost(scope,input,token); Reverse(scope,originalId,date,reason,token) | id, voucher no, status, totals; one posting, rollback, immutable posted rows |
 | PartyService | LinkCustomer/Supplier(scope,externalPartyId,accountId), SetCreditTerms, PostOpening | one mapped host master, opening once, valid control |
 | AllocationService | AllocateReceipt/Payment/Note(scope,invoiceId,journalId,amount,date,token); ReverseAllocation | never overallocate; both invoice and available receipt checked in one locked transaction |
-| SourcePostingService | PostEvent(scope, sourceEvent, DbConnection, DbTransaction); ReverseEvent | same transaction as host; canonical event ID/hash; existing result on retry, conflict on changed payload |
+| SourcePostingService | PostEvent(scope, sourceEvent, DbConnection, DbTransaction); ReverseEvent | shared SQL posting routine owns financial writes; same transaction as host; canonical event/purpose/leg hash; existing result on retry, conflict on changed payload |
 | FinancialReportService | Ledger/TB/Statements(scope,from,to,cutoff,mappingVersion); FreezeSnapshot; Close/Reopen | posted-only, exact totals, immutable approved versions |
 | XbrlService | operations in XBRL.md | typed version/hash/status, independent approval, no fake submission |
 
-For in-process source posting, the caller owns transaction lifetime. Module joins it, never commits it independently. Host must roll back on error. SQL stored-proc hosts may call same canonical posting procedure inside the procedure transaction. Outer transaction verified in integration tests. Remote API cannot join another server's DB transaction; use transactional outbox only for a truly remote integration with explicit eventual-consistency/reconciliation design, not default.
+For in-process source posting, the caller owns transaction lifetime. Module joins it, never commits independently. Host rolls back on error. Both C# voucher/service writes and SQL stored-proc hosts call exactly one canonical SQL Server posting routine inside their transaction; database enforces scope/balance/period/status/idempotency; no parallel C# financial-write engine. Outer transaction verified in integration tests. Remote API cannot join another server's DB transaction; use transactional outbox only for a truly remote integration with explicit eventual-consistency/reconciliation design, not default.
 
 ### Shared DTO fields
 AccountingScope: CompanyId, BranchId? (authorized), ActorId, PermissionSet, Locale.
 VoucherInput: JournalDate, VoucherType, Narration, ManualReference?, Lines[AccountId, Debit, Credit, CostCentreId?], SourceEventKey?, RequestToken, RowVersion?; server validates date, account and amounts; no client-computed totals trusted.
-SourceEvent: SourceType, SourceDocumentId, CanonicalEventId, EventDate, BranchId, currency, monetary amounts/tenders/tax/cost, PartyId?, linked original event; event captured from posted source, canonical payload hash.
+SourceEvent: SourceType, stable source document key, CanonicalEventId, PostingPurpose, Leg/BranchId when necessary, EventDate, currency, persisted monetary amounts/tenders/tax/discount/cost, PartyId?, original event link; unique company+canonical event/purpose/leg claim plus payload hash. Not the visible invoice number alone.
 AllocationInput: InvoiceId, JournalId, Amount, AllocationDate, RequestToken, reversalOf?; server checks same company and remaining available.
 Result: Id, VoucherNo, Status, DebitTotal, CreditTotal, ExistingRetry flag. Error contains stable code, safe message, field errors; no SQL stack or connection strings.
 
-### HTTP JSON surface for Flutter or non-MVC hosts (only when enabled)
-Prefix /api/accounts/v1; same services, authentication and company/branch scope. These endpoints are design contracts, not yet working routes.
+### Shared UI route / JSON surface
+Prefix /api/accounts/v1 as needed for the common portable MVC screen bundle. Core MVC and MVC5 expose thin framework-appropriate routes to the same service; Flutter may reuse contracts where enabled. Do not build endpoints before their screen/feature needs them. Same authentication and company/branch scope. These endpoints are design contracts, not yet working routes.
 | Method/path | Payload and behavior |
 |---|---|
 | GET /setup | authorized profile/years/periods/settings |
@@ -67,3 +67,6 @@ Prefix /api/accounts/v1; same services, authentication and company/branch scope.
 | GET /xbrl/filings/{id}/export; POST /xbrl/filings/{id}/submission | exact approved artifact, authorized manual evidence |
 
 Use 200/201 for accepted read/write; valid same-token retry 200 with same identity; 400 for field validation, 401/403 auth, 404 for out-of-scope ID, 409 for conflicting token, stale version or closed period. Normal MVC forms reuse same service methods and antiforgery; HTTP is not an extra copy of business logic. GET read only. Report and taxonomy requests use pagination or bounded export; no default async queue unless measured workload requires.
+
+### Report rendering
+One shared financial query/data contract and fixed template per compatible family. Core/MVC5 renderer adapters may differ by framework, but calculations, typed data definitions, layout/assets and templates are shared. No separate report formulas per project.

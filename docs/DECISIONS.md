@@ -22,3 +22,15 @@
 | D10 Package licence/source, tested host compatibility, test DB approval, production backup and rollout | User/host owner | 15 |
 
 Unknowns are blockers for the specific policy-dependent feature, not permission to invent rules. Generic setup/ordinary vouchers can progress once their own scope is approved. Rule changes revise docs, tests and affected code together. No public release of private source, real invoices or taxpayer records.
+
+## Design decisions resolved by gap audit
+- One authoritative SQL posting routine shared by .NET services and legacy procedure hosts. No duplicate finance engine. Cross-host integration is thin mappings and same transaction.
+- Company = legal entity; branch = location; ordinary transfers no GL if same carrying account/value; separate branch books use linked clearing legs only when required.
+- Per-party AR/AP leaf and computed group totals, separate advance account/party linkage; no summary co-post. One balanced opening cutover batch or verified history import, not both.
+- Unique display number includes fiscal year/start key and voucher type; one source claim per recognition purpose/leg. Internal numeric invoice identity plus scoped source reference, not human invoice number.
+- Opening at date-from is reported as opening; management P&L excludes designated closing transfers and linked close reversals; after closing do not include current result twice.
+- Same portable lightweight UI bundle across Core MVC/MVC5, one shared form family and report workspace. Premium simple with autofill as UI-UX.md.
+- Schema names ACC_, retain columns; RateToBase documented portable exception; canonical OpeningStock/StockDamage source types; tested migration version and DB integrity prior to posting.
+- XBRL primary mapping from approved statement snapshot, distinct account-backed disclosures only; taxonomy package authoritative, no duplicate parser/store without real need.
+
+D02–D10 policy/regulatory/compatibility gates still apply. These are design resolutions, not yet implemented fixes or regulator certification. Phase-specific data/policy evidence must be supplied before enabling the corresponding feature in a real host.

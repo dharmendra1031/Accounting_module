@@ -6,10 +6,10 @@ Common contract: company/branch authorization, date/from/to or as-of cutoff, fis
 | ID | Name | Source / formula / acceptance |
 |---|---|---|
 | ACC-001 | Chart of Accounts | Account tree, parent/status, code/name/type; hierarchy has no cycle; no ledger duplication |
-| ACC-002 | General Ledger | posted opening=sum(D-C before start); period Dr/Cr; running/closing; closing=opening+Dr-Cr |
+| ACC-002 | General Ledger | posted opening=sum(D-C before start) plus designated Opening vouchers dated at start; period Dr/Cr excludes those openings; running/closing = opening + movement |
 | ACC-003 | Trial Balance | group each ledger closing direction; debit/credit movements equal; opening and closing totals balance |
-| ACC-004 | Balance Sheet | posted closing accounts, approved statement mapping; assets=liabilities+equity including current-year result; prior snapshot compare |
-| ACC-005 | Profit & Loss | revenue minus direct cost/expenses from period posted lines; gross profit and net profit reconcile to mapped TB |
+| ACC-004 | Balance Sheet | posted closing accounts, approved statement mapping; assets=liabilities+equity, include current unclosed result once (not again after transfer to retained earnings); prior snapshot compare |
+| ACC-005 | Profit & Loss | revenue minus direct cost/expenses from period posted lines excluding designated closing transfers/linked reversals; gross and net profit reconcile to adjusted mapped TB; no zeroing at year close |
 | ACC-006 | Cash Flow | posted cash-equivalent movements classified operating/investing/financing, eliminate internal cash transfers, include approved FX bridge; opening+net movement=closing |
 | ACC-007 | Changes in Equity | opening equity + profit/distributions/contributions/other approved movements = closing equity |
 | ACC-008 | Notes | approved disclosure schedules and mappings; amounts tie to snapshot lines and supporting evidence |
@@ -72,3 +72,8 @@ Baseline operational AR due list, advances, credit invoices, audit and voucher h
 
 ## Numeric release fixture
 Seed opening bank 100, stock 60, equity 160. Cash sale 10/cost 6, payment expense 2, credit sale 20/cost 8, receipt 5. Closing cash 113, AR 15, stock 46, equity including net result 174. Total assets 174; P&L revenue 30, COGS 14, expense 2, profit 14. Trial balance totals equal; cash flow operating net 13 (classification policy assumed). All report values are synthetic. Add paid and credit returns, advances, branch mix, late allocations, fiscal rollover and reversal cases before releasing reports. Statutory and regulator-specific formulas remain blocked until approved source-form definitions.
+
+### Reuse and opening/closing fixture
+58 titles are report contracts, not 58 screens/controllers or mandatory individual RDLCs. One report workspace and typed datasets per compatible report family; fixed document-specific formats only where required (vouchers and statutory reports), never runtime-generated report schema.
+
+Test opening 100 on Jan 1, regular receipt 20, closing 120: opening must show 100, movement 20. Report P&L before and after year-end retained earnings transfer is identical for operational period; balance sheet equals before/after and retained earnings/current profit not duplicated. Test interbranch transfer with two linked legs and unchanged company total.

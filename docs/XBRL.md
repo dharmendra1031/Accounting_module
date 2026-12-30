@@ -13,7 +13,7 @@ Official references verified 2026-12-30:
 |---|---|---|
 | Profile | ResolveObligations(company, jurisdiction, entity category, asOf) | only applicable verified rule versions; show due/overdue separately |
 | Taxonomy | ImportTaxonomy(licensed package, entryPoint, version) | validate archive/hash, schema/linkbases, QName, labels, concepts/data types/period/balance/abstract/dimensions and calculation/presentation relationships; immutable version |
-| Mapping | SaveMapping / ApproveMapping | account or statement-line ID → concept QName, compatible aspects, aggregation/sign/unit, effective dates, version; report missing/duplicate/conflict |
+| Mapping | SaveMapping / ApproveMapping | approved statement-line ID → concept QName by default; account ID only for approved supporting schedule or explicit one-source rule. Compatible aspects, aggregation/sign/unit, dates/version; reject double mapping of same source/fact |
 | Snapshot | FreezeStatement | approved entity/period/basis/comparative values, mappings, source cutoffs, reviewer/hash; standalone external import must be reconciled and approved |
 | Facts | BuildFacts / SaveDisclosure | typed values, source IDs, all required contexts and unit, decimals/nil reason; approved overrides only with evidence, never turn blanks into zero |
 | Validate | ValidateFiling(versionId) | schema, concept/data type, instance context, period, dimensions, units, calculation relationships, mandatory/conditional regulator rules; errors/warnings/info with rule version and fact IDs |
@@ -36,3 +36,6 @@ Manual portal export is default. Automatic submission is a separately enabled ad
 
 ## Acceptance
 Use synthetic licensed test taxonomy first and public XBRL conformance fixtures whose rights permit testing. Test correct duration/instant and currency, bad concept/type/context/dimension/unit, duplicate/conflicting facts, missing required facts, calculation inconsistency, nil vs zero, unapproved overrides, mapping changes invalidating approval, stale hash, timestamp and receipt status, rejected new version and retry protection. Require independent review and applicable regulator acceptance evidence before a production filing claim.
+
+### Keep XBRL implementation small
+The licensed taxonomy package and conformant processor are authoritative. Store immutable package/hash plus only useful searchable concept metadata; do not duplicate the whole parsed linkbase graph if the processor already reads it. Mapping uses approved statement-line source by default; account-level mapping is only for distinct supporting disclosures or explicitly approved exclusive source rule. Reject ambiguous or duplicate facts for the same aspect set. Do not add another portal, identity system, workflow scheduler or duplicate validator for ordinary accounting. Independent exact-package approval and versioning are necessary compliance safeguards, not a requirement for routine vouchers.
