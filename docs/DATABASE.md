@@ -28,8 +28,8 @@ All module tables use the **ACC_** prefix in dbo; never rename host tables. Pres
 | ACC_InventoryPostingAccount | CompanyId, PostingRole, AccountId |
 | ACC_InventoryPosting | CompanyId, StoreCode, DocumentType, DocumentNo, JournalId |
 | ACC_TransferPosting | VoucherId, StoreCode, CompanyId, JournalId |
-| ACC_PermissionMaster | PermissionCode, ModuleName, ModuleNameAr, ActionName, ActionNameAr |
-| ACC_RolePermission | CompanyId, RoleId, PermissionCode |
+| ACC_PermissionMaster | Id, PermissionCode, ModuleName, ModuleNameAr, ActionName, ActionNameAr, IsActive, SortOrder |
+| ACC_RolePermission | CompanyId, RoleId, PermissionId, IsAllowed |
 | ACC_Audit | Id, CompanyId, Entity, EntityId, EventName, Actor, OccurredUtc, Details |
 
 Reference reporting views (not tables): ACC_ActiveReceiptAllocation, ACC_ActiveNoteAllocation, ACC_CreditInvoiceBalance.
