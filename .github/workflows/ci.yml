@@ -51,6 +51,10 @@ jobs:
           sql -d AccountingBad -Q 'CREATE TABLE dbo.ACC_Unexpected(Id int)'
           if sql -d AccountingBad < database/002_AccountingSetup.sql; then echo 'Unexpected schema accepted'; exit 1; fi
           sql -d AccountingBad -Q "IF OBJECT_ID(N'dbo.ACC_SchemaVersion') IS NOT NULL THROW 51009, 'Failed migration changed schema',1;"
+          sql -d AccountingBad -Q 'DROP TABLE dbo.ACC_Unexpected'
+          sql -d AccountingBad < database/002_AccountingSetup.sql
+          sql -d AccountingBad -Q 'UPDATE dbo.ACC_SchemaVersion SET SchemaHash=0x01 WHERE Version=2'
+          if sql -d AccountingBad < database/002_AccountingSetup.sql; then echo 'Wrong version hash accepted'; exit 1; fi
           export ACCOUNTING_TEST_SQL="Server=127.0.0.1,1433;Database=AccountingSmoke;User ID=sa;Password=$password;Encrypt=True;TrustServerCertificate=True"
           dotnet run --project tests/Accounting.SqlServer.Tests/Accounting.SqlServer.Tests.csproj -c Release
           dotnet build samples/Accounting.Demo/Accounting.Demo.csproj -c Release
@@ -60,7 +64,11 @@ jobs:
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; cat /tmp/accounting-demo.log; docker rm -f accounting-sql >/dev/null 2>&1 || true' EXIT
           for i in {1..30}; do curl -fsS http://127.0.0.1:5077/api/accounts/v1/setup >/dev/null && break; sleep 1; done
-          node tests/browser/setup-smoke.cjs
+          ASPNETCORE_ENVIRONMENT=Development AccountingDemoRole=viewer AccountingDemoSql="$ACCOUNTING_TEST_SQL" dotnet run --project samples/Accounting.Demo/Accounting.Demo.csproj -c Release --no-build --urls http://127.0.0.1:5078 > /tmp/accounting-viewer.log 2>&1 &
+          viewer_pid=$!
+          trap 'kill "$pid" "$viewer_pid" 2>/dev/null || true; cat /tmp/accounting-demo.log /tmp/accounting-viewer.log; docker rm -f accounting-sql >/dev/null 2>&1 || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:5078/api/accounts/v1/setup >/dev/null && break; sleep 1; done
+          ACCOUNTING_VIEWER_URL=http://127.0.0.1:5078 node tests/browser/setup-smoke.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

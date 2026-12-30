@@ -11,7 +11,10 @@ public sealed class AccountsSetupController : Controller
     public IActionResult Index()
     {
         var scope = HttpContext.RequestServices.GetService<IAccountingSetupContextAccessor>()?.GetCurrent();
-        if(scope is null) return StatusCode(403);
+        if (scope is null || !scope.Can(AccountingSetupPermission.View))
+            return StatusCode(403);
+
+        ViewData["AccountingLanguage"] = scope.Language;
         return View("~/Views/Accounts/Setup.cshtml");
     }
 }

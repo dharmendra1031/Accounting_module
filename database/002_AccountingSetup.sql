@@ -44,7 +44,7 @@ BEGIN TRY
     IF OBJECT_ID(N'dbo.ACC_SchemaVersion',N'U') IS NOT NULL
     BEGIN
         IF NOT EXISTS(SELECT 1 FROM dbo.ACC_SchemaVersion WHERE Version=1 AND SchemaHash=@schemaHash)
-           OR NOT EXISTS(SELECT 1 FROM dbo.ACC_SchemaVersion WHERE Version=2)
+           OR NOT EXISTS(SELECT 1 FROM dbo.ACC_SchemaVersion WHERE Version=2 AND SchemaHash=HASHBYTES('SHA2_256',N'CompanyId|int|0|0,LegalForm|nvarchar(80)|0|0,RegistrationNo|nvarchar(80)|0|0,TaxIdentifier|nvarchar(80)|0|0,ReportingBasis|nvarchar(50)|0|0,ReportingLanguage|nvarchar(20)|0|0'))
            OR (SELECT MAX(Version) FROM dbo.ACC_SchemaVersion)<>2
            OR NOT EXISTS(SELECT 1 FROM @actual WHERE TableName=N'ACC_CompanySettings' AND Spec=N'CompanyId|int|0|0,LegalForm|nvarchar(80)|0|0,RegistrationNo|nvarchar(80)|0|0,TaxIdentifier|nvarchar(80)|0|0,ReportingBasis|nvarchar(50)|0|0,ReportingLanguage|nvarchar(20)|0|0' AND FKCount=1)
            OR (SELECT COUNT(*) FROM @actual)<>11

@@ -21,8 +21,9 @@ if (setupEnabled)
     int company = store.RegisterCompany("demo-company", "Demo Trading Company", "", "KWD", 3);
     store.RegisterBranch(new AccountingSetupScope(company, "Local demo", true), "demo-main", "Main Branch", "");
     builder.Services.AddSingleton(store);
+    var isDemoAdmin = builder.Configuration["AccountingDemoRole"] != "viewer";
     builder.Services.AddScoped<IAccountingSetupContextAccessor, DemoSetupContext>(services =>
-        new DemoSetupContext(services.GetRequiredService<IHttpContextAccessor>(), company));
+        new DemoSetupContext(services.GetRequiredService<IHttpContextAccessor>(), company, isDemoAdmin));
 }
 
 var app = builder.Build();
@@ -31,13 +32,22 @@ app.MapGet("/", () => Results.Redirect(setupEnabled ? "/Accounts/Setup" : "/Acco
 app.MapControllers();
 app.Run();
 
-sealed class DemoSetupContext(IHttpContextAccessor http, int companyId) : IAccountingSetupContextAccessor
+sealed class DemoSetupContext(IHttpContextAccessor http, int companyId, bool isAdministrator) : IAccountingSetupContextAccessor
 {
     public AccountingSetupScope? GetCurrent()
     {
         var address = http.HttpContext?.Connection.RemoteIpAddress;
         // Synthetic local development only; real hosts provide authenticated scope.
-        return address is not null && System.Net.IPAddress.IsLoopback(address)
-            ? new AccountingSetupScope(companyId, "Local demo", true) : null;
+        if (address is null || !System.Net.IPAddress.IsLoopback(address)) return null;
+        var query = http.HttpContext?.Request.Query;
+        // Local synthetic demo switches only; real hosts resolve these from signed-in user permissions.
+        var language = query?["lang"].ToString() == "ar" ? "ar" : "en";
+        var profile = new AccountingCompanyProfile
+        {
+            NameEn = "Demo Trading Company", NameAr = "شركة تجارية تجريبية",
+            BranchEn = "Main Branch", BranchAr = "الفرع الرئيسي", StoreCode = "MAIN"
+        };
+        return new AccountingSetupScope(companyId, "Local demo", isAdministrator,
+            isAdministrator ? null : new[] { AccountingSetupPermission.View }, language, profile);
     }
 }

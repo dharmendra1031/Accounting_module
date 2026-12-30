@@ -43,26 +43,71 @@ public sealed class AccountingSettings
 public sealed class AccountingSetupPage
 {
     public AccountingCompany Company { get; set; } = new AccountingCompany();
-    public AccountingSettings Settings { get; set; } = new AccountingSettings();
+    public AccountingSettings? Settings { get; set; }
+    public AccountingCompanyProfile? Profile { get; set; }
     public List<AccountingFinancialYear> Years { get; } = new List<AccountingFinancialYear>();
     public List<AccountingPeriod> Periods { get; } = new List<AccountingPeriod>();
-    public bool CanManage { get; set; }
+    public bool CanAddYear { get; set; }
+    public bool CanEditYear { get; set; }
+    public bool CanAddPeriod { get; set; }
+    public bool CanGeneratePeriods { get; set; }
+    public bool CanLockPeriods { get; set; }
+    public bool CanViewSettings { get; set; }
 }
 
-// Construct only from a host's authenticated, server-side company context.
+// Host profile is read-only display data, not another stored master.
+public sealed class AccountingCompanyProfile
+{
+    public string NameEn { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public string BranchEn { get; set; } = "";
+    public string BranchAr { get; set; } = "";
+    public string AddressEn { get; set; } = "";
+    public string AddressAr { get; set; } = "";
+    public string StoreCode { get; set; } = "";
+    public string PosNo { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string WhatsappNo { get; set; } = "";
+}
+
+public static class AccountingSetupPermission
+{
+    public const string View = "SETUP_VIEW";
+    public const string AddYear = "FY_ADD";
+    public const string EditYear = "FY_EDIT";
+    public const string AddPeriod = "PERIOD_ADD";
+    public const string GeneratePeriods = "PERIOD_GENERATE";
+    public const string LockPeriod = "PERIOD_LOCK";
+    public const string Administrator = "ADMIN_ONLY";
+}
+
+// Construct only from the authenticated host's company, role and language.
 public sealed class AccountingSetupScope
 {
-    public AccountingSetupScope(int companyId, string actor, bool canManage)
+    private readonly HashSet<string> permissions;
+    public AccountingSetupScope(int companyId, string actor, bool isAdministrator,
+        IEnumerable<string>? permissions = null, string language = "en", AccountingCompanyProfile? profile = null)
     {
         if (companyId <= 0 || string.IsNullOrWhiteSpace(actor) || actor.Length > 128)
             throw new ArgumentException("Invalid accounting scope.");
         CompanyId = companyId;
         Actor = actor;
-        CanManage = canManage;
+        IsAdministrator = isAdministrator;
+        this.permissions = new HashSet<string>(permissions ?? Array.Empty<string>(), StringComparer.Ordinal);
+        Language = language.StartsWith("ar", StringComparison.OrdinalIgnoreCase) ? "ar" : "en";
+        Profile = profile;
     }
+
     public int CompanyId { get; }
     public string Actor { get; }
-    public bool CanManage { get; }
+    public bool IsAdministrator { get; }
+    public string Language { get; }
+    public AccountingCompanyProfile? Profile { get; }
+
+    public bool Can(string permission) =>
+        IsAdministrator || (permission != AccountingSetupPermission.Administrator &&
+            permissions.Contains(AccountingSetupPermission.View) && permissions.Contains(permission));
 }
 
 public sealed class AccountingSetupException : Exception

@@ -10,7 +10,7 @@ namespace Accounting.Mvc.Controllers;
 public sealed class AccountingSetupApiController : ControllerBase
 {
     [HttpGet("setup")]
-    public IActionResult GetSetup() => Handle(false,(store,scope)=>Ok(store.Read(scope)));
+    public IActionResult GetSetup() => Handle(AccountingSetupPermission.View,(store,scope)=>Ok(store.Read(scope)));
 
     [HttpPost("years"), ValidateAntiForgeryToken]
     public IActionResult CreateYear(YearInput input) => SaveYear(null,input);
@@ -18,7 +18,7 @@ public sealed class AccountingSetupApiController : ControllerBase
     [HttpPut("years/{id:int}"), ValidateAntiForgeryToken]
     public IActionResult EditYear(int id,YearInput input) => SaveYear(id,input);
 
-    private IActionResult SaveYear(int? id,YearInput input) => Handle(true,(store,scope)=>
+    private IActionResult SaveYear(int? id,YearInput input) => Handle(id.HasValue ? AccountingSetupPermission.EditYear : AccountingSetupPermission.AddYear, (store,scope)=>
     {
         if(!input.StartDate.HasValue||!input.EndDate.HasValue)
             return BadRequest(new {message="Start and end dates are required."});
@@ -27,7 +27,7 @@ public sealed class AccountingSetupApiController : ControllerBase
     });
 
     [HttpPost("years/{id:int}/periods"), ValidateAntiForgeryToken]
-    public IActionResult CreatePeriod(int id,PeriodInput input) => Handle(true,(store,scope)=>
+    public IActionResult CreatePeriod(int id,PeriodInput input) => Handle(AccountingSetupPermission.AddPeriod,(store,scope)=>
     {
         if(!input.StartDate.HasValue||!input.EndDate.HasValue)
             return BadRequest(new {message="Start and end dates are required."});
@@ -36,32 +36,32 @@ public sealed class AccountingSetupApiController : ControllerBase
     });
 
     [HttpPost("years/{id:int}/generate"), ValidateAntiForgeryToken]
-    public IActionResult Generate(int id) => Handle(true,(store,scope)=>
+    public IActionResult Generate(int id) => Handle(AccountingSetupPermission.GeneratePeriods,(store,scope)=>
     {
         store.GenerateMonthlyPeriods(scope,id);
         return Ok(new {message="Monthly periods generated."});
     });
 
     [HttpPost("periods/{id:int}/lock"), ValidateAntiForgeryToken]
-    public IActionResult Lock(int id,LockInput input) => Handle(true,(store,scope)=>
+    public IActionResult Lock(int id,LockInput input) => Handle(AccountingSetupPermission.LockPeriod,(store,scope)=>
     {
         store.SetPeriodLock(scope,id,input.Locked,input.Reason);
         return Ok(new {message=input.Locked?"Period locked.":"Period reopened."});
     });
 
     [HttpPost("settings"), ValidateAntiForgeryToken]
-    public IActionResult Settings(AccountingSettings input) => Handle(true,(store,scope)=>
+    public IActionResult Settings(AccountingSettings input) => Handle(AccountingSetupPermission.Administrator,(store,scope)=>
     {
         store.SaveSettings(scope,input);
         return Ok(new {message="Accounting settings saved."});
     });
 
-    private IActionResult Handle(bool write,Func<AccountingSetupStore,AccountingSetupScope,IActionResult> action)
+    private IActionResult Handle(string permission,Func<AccountingSetupStore,AccountingSetupScope,IActionResult> action)
     {
         var provider=HttpContext.RequestServices;
         var scope=provider.GetService<IAccountingSetupContextAccessor>()?.GetCurrent();
         var store=provider.GetService<AccountingSetupStore>();
-        if(scope is null || store is null || write&&!scope.CanManage)
+        if(scope is null || store is null || !scope.Can(permission))
             return StatusCode(403,new {message="Accounting setup access is not permitted."});
         try { return action(store,scope); }
         catch(AccountingSetupException e){return BadRequest(new {message=e.Message});}

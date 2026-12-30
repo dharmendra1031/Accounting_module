@@ -15,7 +15,7 @@
 #acc-setup .acc-muted { color: var(--acc-muted); font-size: 13px; }
 #acc-setup .acc-header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom: 16px; }
 #acc-setup .acc-header p { margin-top: 5px; }
-#acc-setup .acc-company { text-align:right; padding-top:2px; white-space:normal; max-width:45%; overflow-wrap:anywhere; }
+#acc-setup .acc-company { text-align:end; padding-top:2px; white-space:normal; max-width:45%; overflow-wrap:anywhere; }
 #acc-setup .acc-company strong { display:block; font-size:14px; }
 #acc-setup .acc-tabs { display:flex; gap:24px; border-bottom:1px solid var(--acc-line); margin-bottom:16px; }
 #acc-setup .acc-tab { appearance:none; background:transparent; border:0; border-bottom:3px solid transparent; color:var(--acc-muted); padding:11px 0 9px; font:inherit; font-weight:600; cursor:pointer; }
@@ -106,3 +106,12 @@
 @media(max-width:480px) { #acc-setup #acc-period-form .acc-grid { grid-template-columns:1fr; } }
 
 #acc-setup input[readonly] { background:#f1f4f7;color:var(--acc-ink);cursor:default; }
+
+#acc-setup #acc-branch-name, #acc-setup #acc-currency { display:block; }
+#acc-setup .acc-profile { margin:-4px 0 12px; padding:0 0 8px; color:var(--acc-primary); }
+#acc-setup .acc-profile summary { cursor:pointer;font-weight:600;width:fit-content; }
+#acc-setup .acc-profile dl { display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;max-width:640px;margin:8px 0 0;padding:9px 12px;border:1px solid var(--acc-line);border-radius:5px;background:white; }
+#acc-setup .acc-profile dt { color:var(--acc-muted);font-weight:600; }
+#acc-setup .acc-profile dd { margin:0;overflow-wrap:anywhere;color:var(--acc-ink); }
+#acc-setup [data-acc-date] { text-align:start; direction:ltr; }
+#acc-setup[dir=rtl] input[dir=ltr],#acc-setup[dir=rtl] .acc-mobile-end { direction:ltr;text-align:end; }

@@ -1,9 +1,11 @@
 @{
-    ViewData["Title"] = "Company & Financial Year";
+    var language = ViewData["AccountingLanguage"] as string ?? "en";
+    ViewData["Title"] = language == "ar" ? "الشركة والسنة المالية" : "Company & Financial Year";
 }
 <link rel="stylesheet" href="@Url.Content("~/_content/Dharmu.Accounting.Mvc/accounts-setup.css")" />
-<div id="acc-setup" data-api="@Url.Content("~/api/accounts/v1")" aria-live="polite">
+<div id="acc-setup" data-api="@Url.Content("~/api/accounts/v1")" data-language="@language" dir="@(language == "ar" ? "rtl" : "ltr")" lang="@language">
     @Html.AntiForgeryToken()
-    <p class="acc-loading">Loading accounting setup…</p>
+    <p class="acc-loading">@(language == "ar" ? "جاري تحميل إعدادات المحاسبة…" : "Loading accounting setup…")</p>
 </div>
+<script defer src="@Url.Content("~/_content/Dharmu.Accounting.Mvc/accounting-common.js")"></script>
 <script defer src="@Url.Content("~/_content/Dharmu.Accounting.Mvc/accounts-setup.js")"></script>
