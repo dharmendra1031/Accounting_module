@@ -1,18 +1,23 @@
-# Implementation roadmap
+# 11 — End-to-end roadmap and implementation gates
 
-Each phase is independently reviewable and has passing tests before the next starts. Keep the established `ACC_` table names and business column names. Document unavoidable changes for a host-neutral design.
+Phase 1 foundation verified on development. Documentation is finalized for engineering before Phase 2. No phase is considered complete until code, SQL, real UI/reports as applicable, and executable tests pass.
 
-| Phase | Delivery | Exit criteria |
+| Phase | Feature delivery | Gate |
 |---|---|---|
-| 1 | Shared core, MVC library, demo, first database schema, docs | Compile and validate balanced vouchers; create schema twice in disposable SQL database |
-| 2 | Company, branch, financial years, periods, period locking, accounting settings | No overlapping dates; authorization and scope checks |
-| 3 | Chart of Accounts, Account Create/Edit, currency and exchange rates, cost centres | Valid hierarchy, active ledger checks, currency precision, no unsafe deletion |
-| 4 | Journal, Receipt, Payment, Contra, Debit Note, Credit Note | Auto numbering, draft/post/reverse, balanced atomic writes and history |
-| 5 | Customer master/link, customer opening, credit sales, advance receipts, receipt/note allocation | No duplicate payment, correct due balances, reversals and credit control |
-| 6 | General Ledger, Cash Book, Bank Book, Customer Statement, Outstanding, Ageing, Trial Balance | Posted-only reports; opening + movement = closing; reconcile subledgers |
-| 7 | Role permissions, audit, sales/inventory posting setup | Host-context authentication, atomic idempotent source posting, reversal tests |
-| 8 | Review supplier accounting, GL-based P&L/Balance Sheet; close gaps | Reconciled AP and financial statements; agreed additional scope |
-| 9 | Fixed printable reports, bilingual/RTL UI and keyboard workflow | Visual and multi-page output verification |
-| 10 | Package, versioning and host compatibility | Verify .NET 8/9/10; separate MVC 5 integration; deployment tests |
+| 1 | Shared core, MVC preview, SQL foundation, initial docs | build + validation + SQL smoke PASS |
+| 2 | Company linkage, fiscal years/periods, lock, settings | T11–20, trusted host scope |
+| 3 | Chart of Accounts, currencies/rates, cost centre master | T21–30 |
+| 4 | Journal, receipt, payment, contra, debit/credit note, fixed voucher numbering/draft/post/reverse | T31–36, real SQL posting |
+| 5 | Customer linkage, opening/credit invoices, advance receipts/allocation, credit controls | T37–42 |
+| 6 | General ledger, cash/bank book, AR reports, TB, audit | T61–66 applicable subset |
+| 7 | Role permissions, sales/inventory/transfer posting mapping and same-transaction contract | T49–60, permission tests |
+| 8 | Supplier AP, payments/advances/notes and allocation | T43–48 |
+| 9 | Optional bank reconciliation, expense/asset/depreciation, budget/cost-centre and FX | T67–71, finance policies |
+| 10 | Complete financial statements, notes, close/carry-forward/snapshots | reconciled exact financial fixtures and independent review |
+| 11 | XBRL profiles, obligations/calendar, taxonomy versions, mappings | licence, conformance processor, rule source gates |
+| 12 | Context/unit/fact preparation, disclosures and validation | T72–83, diagnostic only until validated |
+| 13 | Candidate package review/approval, exact export, filing archive/resubmission, applicable Kuwait packs | T84–89, authorized official fixture/adapter; no live filing |
+| 14 | Full accounting/XBRL reports, fixed bilingual prints, accessibility/UI, performance | all applicable 58 report contracts checked, T90–94 |
+| 15 | Pack/version/host wiring, .NET 8/9/10 and legacy MVC5 compatibility, isolated host pilots | T95–102; explicit integration approval |
 
-Host application integration (including Spare Parts) is not part of Phase 1. Do not edit any existing client repository or database. Tax and statutory reports are not hard-coded to one country. Treat richer FX workflows and statutory reports as separate scope, not hidden promises.
+Dependencies: GL correctness before financial statements, approved statements before filing-ready facts, licensed taxonomy and applicable rule packs before validation/export. Plain generic accounting and optional regulated module can ship separately by version; never wait for regulator scope to fix ordinary books. No needless new architecture between phases. Existing client code unchanged until a separately authorized integration.

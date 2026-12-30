@@ -1,17 +1,29 @@
-# Verification checklist
+# 09 — Coding QA and acceptance catalogue
 
-## Phase 1
-- Build Core, MVC library, demo and smoke tests.
-- Debit/credit validator: positive one-sided lines, equal totals, account IDs, bounds, 2/3/4 precision, minimum/maximum lines.
-- Install schema twice on a disposable SQL Server DB; verify table existence and cross-company FK enforcement.
-- Demo responds at /Accounts; no real data, no fake posting buttons.
-- No client source, connection strings, credentials or data committed.
+All Phase 1 tests already passed on development. Every later phase creates runnable cases below before merging; no "done" from titles alone.
 
-## Later phases (required before integration)
-- Invalid account/group, inactive ledger, invalid year/period, locked period, concurrent numbering, rollback, permissions.
-- Post, retry, edit draft only, one linked reversal, reports include only posted entries.
-- Customer/supplier allocation, partial payment, credit notes, opening and as-of dates; no duplicate balances.
-- Sale/purchase/return rollback together with accounting, correct cash/card/credit and cost, scope per branch.
-- Trial balance debit = credit; P&L / balance sheet reconcile; ledger balances and opening/carry-forward match.
-- Fixed printing, long names, page headers, RTL, keyboard navigation and clear messages.
-- Package compatibility builds and deploy in test host; backup and approved migration before any production data.
+| IDs | Required executable coverage |
+|---|---|
+| T01–T05 | Core compile .NET targets; balance lines exact; one positive side; precision INR/KWD; 2–40 lines; overflow boundaries |
+| T06–T10 | Fresh and repeated SQL migration, existing schema refuses mismatch, FK scope, constraints, rollback on failed creation |
+| T11–T15 | Company/branch identity idempotent, unauthorized view/write denied, concurrent FY overlap denied, invalid date rejected, name edit preserves periods |
+| T16–T20 | Partial month and leap-day generation correct, >24 months manual only, overlap/outside year blocked, lock/reopen audit/reason, closed period blocks posting |
+| T21–T25 | COA duplicate code, parent type/cycle, group cannot post, active/deactivate dependencies, branch scope; account codes stable |
+| T26–T30 | Currency precision and positive dated rate, duplicate rate, cost centre inactive, correct rounding, no silent FX conversion |
+| T31–T36 | All voucher types, draft edit/concurrency, number preview vs actual, balanced posting, permission denial, once-only reversal, history immutable |
+| T37–T42 | Customer link/opening once, credit due/limit, partial receipt, advance allocation, debit/credit note allocation, allocation reversal |
+| T43–T48 | Supplier opening/bill/payment/advance/return/credit; overdue AP; paid return refund/credit; AP reconciles |
+| T49–T54 | Cash sale, split/credit, sales return, GRN+invoice, purchase return, damage/transfer/BR/old battery; exact source costs and tax mapping |
+| T55–T60 | Same token same event retry, differing payload conflict, rollback host+GL, concurrent source event, branch isolation, in-flight correction |
+| T61–T66 | Ledger opening/running balance, TB equality, AR/AP ageing as-of, Cash/Bank clearing settlement, P&L/Balance Sheet, cash flow/equity reconciliation |
+| T67–T71 | Expense/asset depreciation, bank reconciliation, budget null denominator, FX differences, period close/reopen/snapshot invalidation |
+| T72–T77 | Taxonomy version/hash/entry point/concepts, safe import, scoped mapping, context instant/duration, currency units/dimensions, duplicate/invalid facts |
+| T78–T83 | XBRL calculation errors and blocking validation, nil vs zero, diagnostic rendering, stale input invalidated, exact candidate hash, independent approver |
+| T84–T89 | Exact export, wrong hash denied, manual receipt/acknowledged vs accepted, unknown outcome, rejection new version, archive security |
+| T90–T94 | Browser all forms Tab/Enter/Arrow/Escape, required/optional visibility, error in form, responsive/RTL, same POS style/no extra steps |
+| T95–T99 | Fixed prints with real rendered PDF/long names/multi-page headers, summary/details exact totals, export access, NuGet pack and restore, host .NET matrix |
+| T100–T102 | Real SQL backup/upgrade rehearsal, integration smoke in isolated Spare Parts test clone after explicit approval, legacy MVC 5 integration and publish |
+
+Synthetic financial fixture in REPORTS.md and WORKFLOWS.md must assert exact amounts, not just HTTP 200. Add concurrency tests (two ordinary posts, two allocations same receipt), missing cost/invalid account, stale rowversion, permission revocation, branch 1 vs 2 independent. Include fixed report data and inspect actual PDF. XBRL validation uses conformant processor and authorized applicable fixtures; do not claim regulator acceptance in CI from generic XML.
+
+Performance baseline plan: 10k, 100k and 1m seeded journal lines as host scale requires; paged ledgers and date range indexes by CompanyId/posted/date; measure p50/p95 and memory rather than invent speed. Target ordinary forms responsive within agreed local/LAN threshold; long export bounded/cancelable. Optimize queries first; new cache or job mechanism only after evidence.

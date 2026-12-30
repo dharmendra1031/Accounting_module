@@ -42,3 +42,53 @@ Reference reporting views (not tables): ACC_ActiveReceiptAllocation, ACC_ActiveN
 - Reports derive balances from posted journal lines. No duplicated balance tables or separate tables per voucher type.
 - Initial migration is for a fresh module schema; never automatically replace existing ACC_ tables. It refuses partial/mismatched installs. Only tested disposable DBs until migration and rollback are reviewed.
 - Cross-company foreign keys and one reversal constraints belong in SQL. Date range, non-overlap, open period, control ledger rules, source idempotency and posted immutability must be enforced in the posting transaction before any production write API is released.
+
+## Physical design direction, not yet migrated beyond Phase 1
+
+Existing names/columns above are the baseline, not a promise to reproduce missing DDL blindly. All new tables likewise use ACC_. SQL identity int for masters/documents; bigint for high-volume audit, fact/version records when capacity warrants. Date fields date, audit datetime2 UTC; amounts decimal(19,4), rates decimal(28,10), hashes binary(32), codes nvarchar trimmed with unique company-scoped constraints. Mandatory CompanyId on company-specific tables; FK (CompanyId,Id) composite to prevent cross-company relationships. No host-specific FK or copied host transaction table. Tenant separation via host database plus scoped company IDs.
+
+| Entity family | New or expanded columns and key relationships |
+|---|---|
+| ACC_Company / ACC_Branch (implemented) | Id, ExternalKey, NameEn, NameAr, BaseCurrency, Precision, IsActive; branch CompanyId + ExternalKey unique. Host links validated server-side, never trust submitted company ID. |
+| ACC_FinancialYear / ACC_Period (implemented schema) | CompanyId + Id unique, date range, year FK; non-overlap/containment/lock transaction enforced by Phase 2. |
+| ACC_Account | same fields; parent composite FK, no cycle, group/leaf/normal/type validations. |
+| ACC_VoucherSequence | PK CompanyId, FinancialYearId, VoucherType; LastNumber increment locked and rollback-safe. |
+| ACC_Journal / ACC_JournalLine | original columns unchanged; BranchId, optional source event key/payload hash and rowversion added only when required; unique source claim per company and one reversal. FK period, account and journal same company. LineNumber unique per journal; no direct posted changes. Optional currency/rate/original amount/cost centre fields by Phase 9. |
+| ACC_CustomerLedger / ACC_SupplierAccount | CompanyId + host CustomerId/SupplierId mapping unique, AccountId unique within company; profile for accounting-specific credit terms only. Non-numeric host IDs mapped to stable external reference; no new copy of customer master. |
+| ACC_CreditInvoice / ACC_ReceiptAllocation / ACC_NoteAllocation | OriginalAmount, InvoiceDate, DueDate, JournalId; unique invoice/company and source ref. Allocations link invoice and posted receipt/note journal, date, amount, token, audit. Composite company foreign keys. Enforce <= available amount and <= invoice outstanding atomically; reversal tracked via linked journal and allocation reversal, preserve evidence. |
+| ACC_PayableInvoice / ACC_PaymentAllocation / ACC_PayableNoteAllocation (extension) | InvoiceId, CompanyId, AccountId, JournalId, InvoiceDate, DueDate, OriginalAmount; allocations mirror AR fields, PaymentJournalId / NoteJournalId; AP balances not independent mutable totals. |
+| Sales / Inventory / Transfer posting (named reference tables) | keep source identifiers and journal link; branch/store scope distinct; canonical EventKey unique on journal, no second event posted by another adapter. Source type mapping validated against posting roles. |
+| ACC_Currency / ACC_ExchangeRate | code scoped to company; date and rate unique; reference RateToKwd is country-bound, retain as legacy field only for KWD migration; general rate uses explicit BaseCurrency and RateToBase column with documented compatibility decision. |
+| ACC_CostCentre | CompanyId, Id, Code, NameEn, NameAr, IsActive; optional CostCentreId on lines only when enabled. |
+| ACC_CompanySettings | CompanyId PK; legal, registration and tax identifiers, reporting basis/language; host profile remains host-owned. |
+| ACC_PermissionMaster / ACC_RolePermission | permission Id and code, labels, sort/status; CompanyId, RoleId, PermissionId, IsAllowed; actual role identity provided by host, cross-company checked. |
+| ACC_Audit | original columns plus correlation/evidence only when necessary; append-only. |
+| ACC_BankStatement / ACC_BankStatementLine / ACC_BankMatch (optional) | CompanyId, statement/account/date/open/close/import hash; line date, amount, external ref; match to journal line with amount and audit, prevent double match. |
+| ACC_FixedAsset / ACC_AssetMovement (optional) | company, stable asset code, cost, acquisition, useful life, method, ledger mapping, status; movement type/date/amount/journal link; depreciation schedule from movements. |
+| ACC_Budget / ACC_BudgetLine (optional) | company/year/version/status, period, ledger, optional cost centre, amount, unique dimensions per version. |
+| ACC_StatementMapping / ACC_StatementSnapshot / ACC_StatementLine (Phase 10) | company/basis/version, statement code+line code/account classification/effective dates; immutable approved snapshot period, basis, source cutoff/hash, mapping version, approval actor/time; values and source lineage frozen. |
+
+### XBRL extension tables (Phase 11–13)
+| Table | Primary fields and relationships |
+|---|---|
+| ACC_XbrlRegulatoryProfile | Id, CompanyId, Jurisdiction, Regulator, EntityIdentifier, IdentifierScheme, EntityCategory, IsActive |
+| ACC_XbrlRulePack | Id, Jurisdiction, Regulator, Version, EffectiveFrom, EffectiveTo, EvidenceUrl, PackageHash, ApprovalStatus |
+| ACC_XbrlObligation | Id, CompanyId, RegulatoryProfileId, RulePackId, ReportType, PeriodStart, PeriodEnd, DueDate, OwnerId, ApplicabilityStatus |
+| ACC_XbrlTaxonomy | Id, Name, Namespace, Version, EntryPoint, EffectiveFrom, EffectiveTo, Publisher, PackageHash, FileReference, LicenseReference, Status |
+| ACC_XbrlConcept | Id, TaxonomyId, QName, DataType, PeriodType, BalanceType, IsAbstract, LabelEn, LabelAr |
+| ACC_XbrlRelationship | Id, TaxonomyId, FromConceptId, ToConceptId, ArcRole, LinkRole, Weight, SortOrder, metadata for dimensions/members |
+| ACC_XbrlMapping | Id, CompanyId, TaxonomyId, MappingVersion, SourceType, SourceKey, ConceptId, Sign, AggregationRule, UnitCode, DimensionTemplate, Effective dates, approval |
+| ACC_XbrlFiling | Id, CompanyId, ObligationId, Version, PreviousFilingId, StatementSnapshotId, TaxonomyId, MappingVersion, RulePackId, State, InputHash |
+| ACC_XbrlContext | Id, FilingId, EntityIdentifier, Scheme, PeriodType, StartDate, EndDate, InstantDate, DimensionKey, ContextHash |
+| ACC_XbrlUnit | Id, FilingId, UnitKey, Numerator, Denominator, UnitHash |
+| ACC_XbrlFact | Id, FilingId, ConceptId, ContextId, UnitId nullable, Value, Decimals nullable, IsNil, NilReason, SourceReference, FactHash; uniqueness by validated aspect set |
+| ACC_XbrlDisclosure | Id, FilingId, DisclosureKey, Value/AttachmentReference, SourceReference, Required, Status |
+| ACC_XbrlValidation | Id, FilingId, InputHash, ValidatorVersion, RuleId, Severity, FactId optional, Message, Status, CreatedUtc |
+| ACC_XbrlPackage | Id, FilingId, FileReference, Format, PackageHash, InputHash, CreatedBy, CreatedUtc; immutable bytes |
+| ACC_XbrlApproval | Id, FilingId, PackageId, PackageHash, InputHash, ReviewerId, Decision, Date, Reason |
+| ACC_XbrlSubmission | Id, FilingId, PackageId, IdempotencyKey, Channel, State, ExternalReference, ReceiptReference, SubmittedUtc, StatusUtc, RejectionReason |
+
+Taxonomies/relationships can be shared reference data with version/hash; company facts, mappings, approvals and submissions never shared. File store uses validated private paths and content hashes, no arbitrary external fetch or public finance artifacts. XBRL records and all host-side links use scoped composite FKs where appropriate. A taxonomy package may remain on authorized storage rather than committed to source repository.
+
+### Migration and invariants
+Every migration numbered, reviewed, repeat-safe where appropriate, applies only on matching predecessor schema, tested on fresh & upgrade copies. Never silently create over a client's legacy ACC_ tables. Legacy column compatibility mapping signed off before migration. Source cost does not get re-derived from current product price. No ledger total tables until a proven performance need; any future cache must reconcile and invalidate against source version.
