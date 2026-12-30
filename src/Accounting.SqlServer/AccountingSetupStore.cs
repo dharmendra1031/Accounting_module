@@ -8,6 +8,7 @@ namespace Accounting.SqlServer;
 public sealed class AccountingSetupStore
 {
     private readonly Func<DbConnection> connect;
+    private const string CorrectablePeriod = "p.IsLocked=0 AND NOT EXISTS(SELECT 1 FROM dbo.ACC_Journal j WHERE j.CompanyId=p.CompanyId AND j.PeriodId=p.Id)";
     public AccountingSetupStore(Func<DbConnection> connect) => this.connect = connect ?? throw new ArgumentNullException(nameof(connect));
 
     // Trusted installer/host bootstrap; not a public MVC endpoint.
@@ -122,7 +123,9 @@ public sealed class AccountingSetupStore
         using (var cmd = Command(db, null, "SELECT Id,NameEn,NameAr,StartDate,EndDate,CONVERT(varchar(18),RowVersion,1) FROM dbo.ACC_FinancialYear WHERE CompanyId=@company ORDER BY StartDate DESC", ("@company", scope.CompanyId)))
         using (var rows = cmd.ExecuteReader())
             while (rows.Read()) result.Years.Add(new AccountingFinancialYear { Id=rows.GetInt32(0), NameEn=rows.GetString(1), NameAr=rows.GetString(2), StartDate=rows.GetDateTime(3), EndDate=rows.GetDateTime(4), Version=rows.GetString(5) });
-        using (var cmd = Command(db, null, "SELECT p.Id,p.FinancialYearId,p.Name,p.StartDate,p.EndDate,p.IsLocked,CONVERT(varchar(18),p.RowVersion,1),CAST(CASE WHEN p.IsLocked=0 AND NOT EXISTS(SELECT 1 FROM dbo.ACC_Journal j JOIN dbo.ACC_Period jp ON jp.CompanyId=j.CompanyId AND jp.Id=j.PeriodId WHERE jp.CompanyId=p.CompanyId AND jp.FinancialYearId=p.FinancialYearId) AND NOT EXISTS(SELECT 1 FROM dbo.ACC_VoucherSequence v WHERE v.CompanyId=p.CompanyId AND v.FinancialYearId=p.FinancialYearId AND v.LastNumber>0) AND NOT EXISTS(SELECT 1 FROM dbo.ACC_Period lp WHERE lp.CompanyId=p.CompanyId AND lp.FinancialYearId=p.FinancialYearId AND lp.IsLocked=1) THEN 1 ELSE 0 END AS bit) FROM dbo.ACC_Period p WHERE p.CompanyId=@company ORDER BY p.StartDate DESC", ("@company", scope.CompanyId)))
+        using (var cmd = Command(db, null, @"SELECT p.Id,p.FinancialYearId,p.Name,p.StartDate,p.EndDate,p.IsLocked,
+            CONVERT(varchar(18),p.RowVersion,1),CAST(CASE WHEN " + CorrectablePeriod + @" THEN 1 ELSE 0 END AS bit)
+            FROM dbo.ACC_Period p WHERE p.CompanyId=@company ORDER BY p.StartDate DESC", ("@company", scope.CompanyId)))
         using (var rows = cmd.ExecuteReader())
             while (rows.Read()) result.Periods.Add(new AccountingPeriod { Id=rows.GetInt32(0), FinancialYearId=rows.GetInt32(1), Name=rows.GetString(2), StartDate=rows.GetDateTime(3), EndDate=rows.GetDateTime(4), IsLocked=rows.GetBoolean(5), Version=rows.GetString(6), CanCorrect=scope.IsAdministrator && rows.GetBoolean(7) });
         return result;
@@ -256,7 +259,7 @@ public sealed class AccountingSetupStore
         });
     }
 
-    // Correct only an unused, unlocked fiscal calendar. Never modify posted history.
+    // Correct only the unused, unlocked period. Other months do not affect its eligibility.
     public void EditPeriod(AccountingSetupScope scope, int periodId, string name, DateTime start, DateTime end, string expectedVersion)
     {
         name = Required(name, 80, "Period name");
@@ -301,11 +304,9 @@ public sealed class AccountingSetupStore
                 StartDate=row.GetDateTime(3), EndDate=row.GetDateTime(4), IsLocked=row.GetBoolean(5), Version=row.GetString(6) };
         }
         CheckVersion(expectedVersion, period.Version);
-        if (period.IsLocked || Exists(db,tx,@"SELECT 1 FROM dbo.ACC_Period p WHERE p.CompanyId=@company AND p.FinancialYearId=@year AND
-                (p.IsLocked=1 OR EXISTS(SELECT 1 FROM dbo.ACC_Journal j WHERE j.CompanyId=p.CompanyId AND j.PeriodId=p.Id))
-            UNION ALL SELECT 1 FROM dbo.ACC_VoucherSequence WHERE CompanyId=@company AND FinancialYearId=@year AND LastNumber>0",
-            ("@company",scope.CompanyId),("@year",period.FinancialYearId)))
-            throw new AccountingSetupException("Only unused and unlocked fiscal calendars can be corrected.");
+        if (!Exists(db,tx,"SELECT 1 FROM dbo.ACC_Period p WHERE p.CompanyId=@company AND p.Id=@id AND " + CorrectablePeriod,
+            ("@company",scope.CompanyId),("@id",periodId)))
+            throw new AccountingSetupException("Only unused and unlocked periods can be corrected.");
         return period;
     }
 

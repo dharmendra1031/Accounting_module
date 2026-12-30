@@ -84,8 +84,11 @@ P2-01 is an integration contract to verify with each host, P2-09 is a posting ga
 
 - P2-02: independent permission checks, with setup-specific view/action checks at service and route; no new role system.
 - P2-03/04: ordered scripts 001–003; preflight legacy collision, verify actual FK, unique key/filter and CHECK definitions on predecessor, preserve data, skip already applied predecessor scripts. Version 3 adds SQL Server RowVersion to FY, period and settings only. Runtime rejects unsupported schema on reads/writes. Never run a partial or unordered script set.
-- P2-05/06: admin can edit/remove only an entirely unused, unlocked calendar's periods, with audit and company-scoped row version. Used calendar protected; stale edits return 409; explicit lock state required. Existing period editor and dialog reused.
+- P2-05/06: admin can edit/remove an unused, unlocked period, with audit and company-scoped row version. Used period protected; stale edits return 409; explicit lock state required. Existing period editor and dialog reused.
 - P2-07/08: shared request/validation handling, inline errors, date range audit, trusted host business date; no false successful save on an HTML login response.
 - P2-10: share scoped CSS and keyboard/request/date helpers when new pages are added. P2-01 and P2-09 remain host mapping and actual posting gates respectively; do not enable host integration or financial posting before those tests.
 
 Regression execution and evidence are recorded in CI; this is not a release or live-database migration.
+
+### Simplicity review after implementation
+No extra services, repositories, role system, tables, approvals, duplicate UI or posting engine were introduced. RowVersion is native SQL Server concurrency; exact schema checks run at installation, not ordinary POS transactions. Avoid unnecessary year-wide restrictions: a posted or locked January must not prevent correcting an unused February. One shared period-eligibility predicate drives UI availability and server validation. The target period alone must be unused and unlocked, and range/overlap checks still apply. The year date itself cannot change while periods exist. Period Remove stays inside the existing Edit form, not a third action repeated on every row. Do not introduce a separate reset workflow or generic CRUD framework.

@@ -148,6 +148,15 @@ Assert(store.Read(scope).Settings!.ReportingBasis=="Accrual","Rejected reporting
 Assert(store.Read(scope).ReportingBasisLocked,"Posted company returns read-only reporting basis state");
 var postedPeriod=store.Read(scope).Periods.Single(p=>p.Id==periods[0].Id);
 Assert(!postedPeriod.CanCorrect && Reject(()=>store.RemovePeriod(scope,postedPeriod.Id,postedPeriod.Version)), "Posted fiscal period cannot be removed");
+var unusedPeriod=store.Read(scope).Periods.Single(p=>p.Id==periods[1].Id);
+Assert(unusedPeriod.CanCorrect,"Unused period remains editable after another period has postings");
+store.EditPeriod(scope,unusedPeriod.Id,"February corrected",unusedPeriod.StartDate,unusedPeriod.EndDate,unusedPeriod.Version);
+Assert(store.Read(scope).Periods.Single(p=>p.Id==unusedPeriod.Id).Name=="February corrected","Correcting unused period preserves posted month");
+store.SetPeriodLock(scope,postedPeriod.Id,true,expectedVersion:postedPeriod.Version);
+unusedPeriod=store.Read(scope).Periods.Single(p=>p.Id==unusedPeriod.Id);
+Assert(unusedPeriod.CanCorrect,"Locked month does not prevent correcting another unused period");
+store.RemovePeriod(scope,unusedPeriod.Id,unusedPeriod.Version);
+Assert(store.Read(scope).Periods.Any(p=>p.Id==postedPeriod.Id && p.IsLocked),"Used locked period remains unchanged");
 cmd.CommandText="SELECT COUNT(*) FROM dbo.ACC_Audit WHERE CompanyId=@company AND Entity=N'Period' AND EventName=N'Created' AND Details LIKE N'%2028-01-15%'";
 Assert((int)cmd.ExecuteScalar()! == 1, "Period audit retains name and date range");
 cmd.CommandText="INSERT dbo.ACC_SchemaVersion(Version,ScriptName,SchemaHash) VALUES(4,N'Synthetic future version',0x01)";

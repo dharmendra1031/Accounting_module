@@ -116,7 +116,7 @@ window.AccountingUi = (() => {
   "Remove accounting period": "إزالة الفترة المحاسبية",
   "Remove this unused period? The change is recorded in audit history.": "هل تريد إزالة هذه الفترة غير المستخدمة؟ سيتم تسجيل التغيير.",
   "Accounting period removed.": "تمت إزالة الفترة المحاسبية.",
-  "Only unused and unlocked fiscal calendars can be corrected.": "يمكن تصحيح التقويم غير المستخدم وغير المغلق فقط.",
+  "Only unused and unlocked periods can be corrected.": "يمكن تصحيح الفترات غير المستخدمة وغير المغلقة فقط.",
   "Select a lock state.": "حدد حالة الإغلاق.",
   "Calendar has uncovered dates.": "توجد تواريخ غير مغطاة في التقويم."
 };

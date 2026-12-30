@@ -40,3 +40,5 @@ Performance baseline plan: 10k, 100k and 1m seeded journal lines as host scale r
 
 ### Phase 2 second-audit regression scope
 Disposable SQL Server: legacy namespace collision (host table preserved), wrong filtered unique index, wrong FK target, wrong CHECK expression, ordered 1→2→3 upgrade including preserved existing row, repeated migration, tampered predecessor and future version rejection. Service: independent chart grant, trusted business date, stale edit/lock/settings rejection, unused period edit/remove, locked/used/cross-company/unauthorized correction denial, period audit date range. Browser: actual custom period save/edit/remove, monthly regeneration, valid anti-forgery stale edit and missing lock state, retained form fields on rejected save, HTML/non-JSON response rejection, desktop/mobile/Arabic/read-only UI capture. Verify CI job outcomes instead of counting planned tests as passes.
+
+Verify a posted or locked month does not prevent an unused month in the same financial year from being corrected; the used month is preserved.
