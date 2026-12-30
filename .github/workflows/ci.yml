@@ -21,7 +21,7 @@ jobs:
           for i in {1..30}; do curl -fsS http://127.0.0.1:5077/Accounts -o /tmp/accounts.html && break; sleep 1; done
           grep -q 'Accounting module foundation' /tmp/accounts.html
   sql:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
