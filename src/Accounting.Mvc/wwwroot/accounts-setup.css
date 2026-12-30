@@ -115,3 +115,5 @@
 #acc-setup .acc-profile dd { margin:0;overflow-wrap:anywhere;color:var(--acc-ink); }
 #acc-setup [data-acc-date] { text-align:start; direction:ltr; }
 #acc-setup[dir=rtl] input[dir=ltr],#acc-setup[dir=rtl] .acc-mobile-end { direction:ltr;text-align:end; }
+
+#acc-setup select:disabled { background:#f1f4f7;color:var(--acc-ink);opacity:1; }

@@ -30,7 +30,7 @@
           </div>
           <div class="acc-actions"><button id="acc-cancel-edit" class="acc-btn secondary" type="button" hidden>${t("Cancel")}</button><button type="submit" class="acc-btn">${t("Save financial year")}</button></div>
         </form>
-        <div class="acc-table-scroll"><table aria-label="${t("Financial years")}"><thead><tr><th>${t("Financial year")}</th><th><span class="acc-desktop-date">${t("Start date")}</span><span class="acc-mobile-date">${t("Date range")}</span></th><th>${t("End date")}</th><th>${t("Periods")}</th><th class="acc-right">${t("Action")}</th></tr></thead><tbody id="acc-years"></tbody></table></div>
+        <div class="acc-table-scroll"><table aria-label="${t("Financial years")}"><thead><tr><th>${t("Financial year")}</th><th><span class="acc-desktop-date">${t("Start date")}</span><span class="acc-mobile-date">${t("Date range")}</span></th><th>${t("End date")}</th><th>${t("Periods")}</th><th id="acc-year-action" class="acc-right">${t("Action")}</th></tr></thead><tbody id="acc-years"></tbody></table></div>
       </section>
       <section class="acc-panel">
         <div class="acc-section-head">
@@ -48,7 +48,7 @@
             <div class="acc-actions"><button type="button" id="acc-cancel-period" class="acc-btn secondary">${t("Cancel")}</button><button class="acc-btn" type="submit">${t("Save period")}</button></div>
           </form>
         </div>
-        <div class="acc-table-scroll"><table aria-label="${t("Accounting periods")}"><thead><tr><th>${t("Period")}</th><th><span class="acc-desktop-date">${t("Start date")}</span><span class="acc-mobile-date">${t("Date range")}</span></th><th>${t("End date")}</th><th>${t("Status")}</th><th class="acc-right">${t("Action")}</th></tr></thead><tbody id="acc-periods"></tbody></table></div>
+        <div class="acc-table-scroll"><table aria-label="${t("Accounting periods")}"><thead><tr><th>${t("Period")}</th><th><span class="acc-desktop-date">${t("Start date")}</span><span class="acc-mobile-date">${t("Date range")}</span></th><th>${t("End date")}</th><th>${t("Status")}</th><th id="acc-period-action" class="acc-right">${t("Action")}</th></tr></thead><tbody id="acc-periods"></tbody></table></div>
       </section>
     </section>
     <section id="acc-settings" role="tabpanel" aria-labelledby="acc-settings-tab" hidden>
@@ -56,10 +56,10 @@
         <div class="acc-section-head"><div><h2>${t("Reporting preferences")}</h2><p class="acc-muted">${t("Choose accounting basis and report language.")}</p></div></div>
         <form id="acc-settings-form">
           <div class="acc-grid acc-settings-main">
-            <label><span>${t("Reporting basis")} <em>*</em></span><select name="reportingBasis"><option value="Unspecified">${t("Unspecified")}</option><option value="Accrual">${t("Accrual")}</option><option value="Cash">${t("Cash")}</option></select></label>
+            <label><span>${t("Reporting basis")} <em>*</em></span><select name="reportingBasis"><option value="Unspecified">${t("Unspecified")}</option><option value="Accrual">${t("Accrual")}</option><option value="Cash">${t("Cash")}</option></select><small id="acc-basis-locked" hidden>${t("Reporting basis locked after posting.")}</small></label>
             <label><span>${t("Reporting language")} <em>*</em></span><select name="reportingLanguage"><option value="Both">${t("English & Arabic")}</option><option value="EN">${t("English")}</option><option value="AR">${t("Arabic")}</option></select></label>
           </div>
-          <div class="acc-divider"><h2>${t("Legal details")}<small>${t("(optional)")}</small></h2></div>
+          <div class="acc-divider"><h2>${t("Legal details")} <small>${t("(optional)")}</small></h2></div>
           <div class="acc-grid acc-settings-legal">
             <label><span>${t("Legal form")}</span><input name="legalForm" maxlength="80"></label>
             <label><span>${t("Registration no.")}</span><input name="registrationNo" maxlength="80"></label>
@@ -71,7 +71,7 @@
     </section>
     <dialog id="acc-lock-dialog" aria-labelledby="acc-lock-title">
       <h2 id="acc-lock-title"></h2><p id="acc-lock-description" class="acc-muted"></p>
-      <form id="acc-lock-form"><p id="acc-dialog-message" class="acc-message error" role="alert" hidden></p><label id="acc-reason-label" hidden>${t("Reason")}<em>*</em><textarea name="reason" maxlength="500" rows="3"></textarea></label>
+      <form id="acc-lock-form"><p id="acc-dialog-message" class="acc-message error" role="alert" hidden></p><label id="acc-reason-label" hidden>${t("Reason")} <em>*</em><textarea name="reason" maxlength="500" rows="3"></textarea></label>
       <div class="acc-actions"><button type="button" id="acc-lock-cancel" class="acc-btn secondary">${t("Cancel")}</button><button type="submit" id="acc-lock-confirm" class="acc-btn">${t("Confirm")}</button></div></form>
     </dialog>`;
   const $ = id => root.querySelector("#" + id);
@@ -176,12 +176,14 @@
   }
   function renderPeriods() {
     const body=$("acc-periods");body.replaceChildren();
+    $("acc-period-action").hidden=!model.canLockPeriods;
     const selected=model.periods.filter(p=>p.financialYearId===yearId).sort((a,b)=>dateValue(a.startDate).localeCompare(dateValue(b.startDate)));
-    if(!selected.length)empty(body,yearId?"No periods yet. Generate monthly periods or add a custom period.":"Create a financial year first.",5);
+    if(!selected.length)empty(body,yearId?"No periods yet. Generate monthly periods or add a custom period.":"Create a financial year first.",model.canLockPeriods?5:4);
     for(const p of selected){
       const tr=document.createElement("tr");cell(tr,p.name);dateCells(tr,p);
       const badge=document.createElement("span");badge.className="acc-pill"+(p.isLocked?" locked":"");badge.textContent=t(p.isLocked?"Locked":"Open");cell(tr,badge);
-      cell(tr,model.canLockPeriods?button(p.isLocked?"Reopen":"Lock",()=>openLock(p)):"—","acc-right");body.append(tr);
+      if(model.canLockPeriods)cell(tr,button(p.isLocked?"Reopen":"Lock",()=>openLock(p)),"acc-right");
+      body.append(tr);
     }
     const year=model.years.find(y=>y.id===yearId);
     const gap=firstGap(year,selected);
@@ -225,15 +227,19 @@
       el.disabled=!model.canViewSettings;
       if(model.settings&&el.name)el.value=model.settings[el.name]|| (el.name==="reportingBasis"?"Unspecified":el.name==="reportingLanguage"?"Both":"");
     });
+    settingsForm.elements.reportingBasis.disabled=!model.canViewSettings||model.reportingBasisLocked;
+    $("acc-basis-locked").hidden=!model.reportingBasisLocked;
     const tbody=$("acc-years");tbody.replaceChildren();yearFilter.replaceChildren();
-    if(!model.years.length){empty(tbody,"No financial years yet.",5);const opt=new Option(t("No financial year"),"");yearFilter.add(opt);yearFilter.disabled=true;}
+    $("acc-year-action").hidden=!model.canEditYear;
+    if(!model.years.length){empty(tbody,"No financial years yet.",model.canEditYear?5:4);const opt=new Option(t("No financial year"),"");yearFilter.add(opt);yearFilter.disabled=true;}
     else {
       yearFilter.disabled=false;
       for(const y of model.years){
         const tr=document.createElement("tr");cell(tr,localName(y.nameEn,y.nameAr));dateCells(tr,y);
         cell(tr,model.periods.filter(p=>p.financialYearId===y.id).length);
         const actions=document.createElement("div");
-        if(model.canEditYear) actions.append(button("Edit",()=>editYear(y)));cell(tr,actions,"acc-right");tbody.append(tr);
+        if(model.canEditYear){actions.append(button("Edit",()=>editYear(y)));cell(tr,actions,"acc-right");}
+        tbody.append(tr);
         yearFilter.add(new Option(localName(y.nameEn,y.nameAr),String(y.id)));
       }
       if(!model.years.some(y=>y.id===yearId)){
@@ -283,7 +289,12 @@
     showPeriodForm=true;renderPeriods();periodForm.elements.name.focus();
   });
   $("acc-cancel-period").addEventListener("click",()=>{showPeriodForm=false;periodForm.reset();renderPeriods();});
-  settingsForm.addEventListener("submit",e=>{e.preventDefault();write("/settings","POST",formData(settingsForm),null,settingsForm.elements.legalForm);});
+  settingsForm.addEventListener("submit",e=>{
+    e.preventDefault();
+    const data=formData(settingsForm);
+    if(model.reportingBasisLocked)data.reportingBasis=model.settings.reportingBasis;
+    write("/settings","POST",data,null,settingsForm.elements.legalForm);
+  });
   const tabs=[$("acc-calendar-tab"),$("acc-settings-tab")];
   function selectTab(i){if(tabs[i].hidden)return;tabs.forEach((tab,j)=>{tab.setAttribute("aria-selected",String(i===j));tab.tabIndex=i===j?0:-1;$(tab.getAttribute("aria-controls")).hidden=i!==j;}); $("acc-title").textContent=t(i?"Accounting Settings":"Company & Financial Year");$("acc-subtitle").textContent=t(i?"Manage reporting preferences and legal details.":"Set your fiscal calendar and accounting preferences.");message("");}
   tabs.forEach((tab,i)=>{tab.addEventListener("click",()=>selectTab(i));tab.addEventListener("keydown",e=>{if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&!tabs[1-i].hidden){e.preventDefault();selectTab(1-i);tabs[1-i].focus();}});});

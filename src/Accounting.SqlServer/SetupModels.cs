@@ -53,6 +53,7 @@ public sealed class AccountingSetupPage
     public bool CanGeneratePeriods { get; set; }
     public bool CanLockPeriods { get; set; }
     public bool CanViewSettings { get; set; }
+    public bool ReportingBasisLocked { get; set; }
 }
 
 // Host profile is read-only display data, not another stored master.

@@ -98,6 +98,7 @@ window.AccountingUi = (() => {
   "Reopen reason is required.": "سبب إعادة الفتح مطلوب.",
   "Select a reporting basis.": "اختر أساس المحاسبة.",
   "Select a reporting language.": "اختر لغة التقارير.",
+  "Reporting basis locked after posting.": "أساس المحاسبة مغلق بعد الترحيل.",
   "Reporting basis cannot change after posting.": "لا يمكن تغيير أساس المحاسبة بعد الترحيل.",
   "Start and end dates are required.": "تاريخا البداية والنهاية مطلوبان.",
   "Enter a valid date as dd-MM-yyyy.": "أدخل تاريخاً صحيحاً بصيغة يوم-شهر-سنة.",

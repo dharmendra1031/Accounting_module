@@ -48,3 +48,6 @@ Reports: date selection auto loads, no Search button; Summary/Details toggle, da
 - RTL, responsive and keyboard tests on real rendered screens; contrast, visible focus, accessible labels, no page-wide horizontal scrolling except table region. Match host look rather than introducing a new framework.
 
 Acceptance: UI/UX is the first release gate. Audit every actual page (not just one representative per screen family), including screenshots at normal desktop and mobile widths and a click-by-click keyboard/mouse workflow. Compare each page against the approved common visual baseline. No phase is complete if any screen has inconsistent font, color, spacing, field height, button placement, hover, focus, loading/error/empty state, RTL or unnecessary fields/clicks. Reuse components, fix differences, and repeat visual audit before marking the page complete. Reuse visual elements, dimensions, spacing, hover and focus. Keep business validation, remove needless steps.
+
+### Phase 2 common controls
+One shared date control displays dd-MM-yyyy and sends ISO date to backend. Host locale drives English/Arabic RTL using common labels. Host company profile is read-only and expanded only if requested. Settings tab and action columns are hidden for users without rights; sensitive settings omitted from unauthorized API payload. Reporting basis is read-only after posting.

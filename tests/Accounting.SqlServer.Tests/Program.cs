@@ -114,4 +114,5 @@ cmd.Parameters.AddWithValue("@date",periods[0].StartDate);
 cmd.ExecuteNonQuery();
 Assert(Reject(() => store.SaveSettings(scope,new AccountingSettings { ReportingBasis="Cash", ReportingLanguage="EN", LegalForm="Test" })), "Reporting basis frozen after posted journal");
 Assert(store.Read(scope).Settings!.ReportingBasis=="Accrual","Rejected reporting basis has no side effects");
+Assert(store.Read(scope).ReportingBasisLocked,"Posted company returns read-only reporting basis state");
 Console.WriteLine("All Phase 2 setup SQL checks passed.");

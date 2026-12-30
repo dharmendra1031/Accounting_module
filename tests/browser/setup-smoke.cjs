@@ -103,6 +103,8 @@ const fs = require('node:fs');
     await page.locator('#acc-company-name').filter({hasText:'Demo Trading Company'}).waitFor();
     assert.equal(await page.locator('#acc-settings-tab').isVisible(),false);
     assert.equal(await page.locator('#acc-add-year').isVisible(),false);
+    assert.equal(await page.locator('#acc-year-action').isVisible(),false);
+    assert.equal(await page.locator('#acc-period-action').isVisible(),false);
     await page.screenshot({path:evidence+'/11-viewer.png',fullPage:true});
   }
   assert.deepEqual(errors,[]);

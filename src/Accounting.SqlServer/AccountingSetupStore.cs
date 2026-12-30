@@ -112,7 +112,11 @@ public sealed class AccountingSetupStore
             result.Company = new AccountingCompany { Id=rows.GetInt32(0), NameEn=rows.GetString(1), NameAr=rows.GetString(2), BaseCurrency=rows.GetString(3), Precision=rows.GetByte(4) };
         }
         if (scope.IsAdministrator)
+        {
             result.Settings = ReadSettings(db, null, scope.CompanyId);
+            using var posted = Command(db, null, "SELECT TOP(1) 1 FROM dbo.ACC_Journal WHERE CompanyId=@company AND IsPosted=1", ("@company", scope.CompanyId));
+            result.ReportingBasisLocked = posted.ExecuteScalar() != null;
+        }
         using (var cmd = Command(db, null, "SELECT Id,NameEn,NameAr,StartDate,EndDate FROM dbo.ACC_FinancialYear WHERE CompanyId=@company ORDER BY StartDate DESC", ("@company", scope.CompanyId)))
         using (var rows = cmd.ExecuteReader())
             while (rows.Read()) result.Years.Add(new AccountingFinancialYear { Id=rows.GetInt32(0), NameEn=rows.GetString(1), NameAr=rows.GetString(2), StartDate=rows.GetDateTime(3), EndDate=rows.GetDateTime(4) });
