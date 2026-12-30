@@ -121,6 +121,9 @@
 .acc-module .acc-row-actions { display:flex;justify-content:flex-end;flex-wrap:wrap;gap:2px; }
 .acc-module .acc-message.error { margin-top:8px; }
 .acc-module [aria-invalid=true] { border-color:var(--acc-danger); }
-@media(max-width:600px) { .acc-module .acc-row-actions { flex-direction:column;align-items:flex-end; } }
+@media(max-width:600px) { .acc-module .acc-row-actions { gap:0; } }
 
 .acc-module #acc-period-form-title { font-size:14px;margin-bottom:9px; }
+
+.acc-module #acc-message:empty { display:none; }
+.acc-module .acc-remove { margin-inline-end:auto;color:var(--acc-danger); }

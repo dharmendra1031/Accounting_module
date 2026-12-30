@@ -63,6 +63,12 @@ jobs:
           sql -d AccountingBad -Q 'SET ANSI_NULLS ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON; SET ARITHABORT ON; SET CONCAT_NULL_YIELDS_NULL ON; SET QUOTED_IDENTIFIER ON; SET NUMERIC_ROUNDABORT OFF; DROP INDEX UX_ACC_Journal_Reversal ON dbo.ACC_Journal; CREATE UNIQUE INDEX UX_ACC_Journal_Reversal ON dbo.ACC_Journal(CompanyId,ReversesId) WHERE ReversesId=1;'
           if sql -d AccountingBad < database/002_AccountingSetup.sql; then echo 'Wrong filtered key accepted'; exit 1; fi
           sql -d AccountingBad -Q 'SET ANSI_NULLS ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON; SET ARITHABORT ON; SET CONCAT_NULL_YIELDS_NULL ON; SET QUOTED_IDENTIFIER ON; SET NUMERIC_ROUNDABORT OFF; DROP INDEX UX_ACC_Journal_Reversal ON dbo.ACC_Journal; CREATE UNIQUE INDEX UX_ACC_Journal_Reversal ON dbo.ACC_Journal(CompanyId,ReversesId) WHERE ReversesId IS NOT NULL;'
+          sql -d AccountingBad -Q "DECLARE @fk sysname=(SELECT name FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.ACC_Branch')); EXEC(N'ALTER TABLE dbo.ACC_Branch DROP CONSTRAINT '+QUOTENAME(@fk)); ALTER TABLE dbo.ACC_Branch ADD CONSTRAINT FK_WrongBranch FOREIGN KEY(CompanyId) REFERENCES dbo.ACC_FinancialYear(Id);"
+          if sql -d AccountingBad < database/002_AccountingSetup.sql; then echo 'Wrong FK target accepted'; exit 1; fi
+          sql -d AccountingBad -Q 'ALTER TABLE dbo.ACC_Branch DROP CONSTRAINT FK_WrongBranch; ALTER TABLE dbo.ACC_Branch ADD FOREIGN KEY(CompanyId) REFERENCES dbo.ACC_Company(Id);'
+          sql -d AccountingBad -Q "DECLARE @ck sysname=(SELECT name FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.ACC_FinancialYear')); EXEC(N'ALTER TABLE dbo.ACC_FinancialYear DROP CONSTRAINT '+QUOTENAME(@ck)); ALTER TABLE dbo.ACC_FinancialYear ADD CONSTRAINT CK_WrongDate CHECK(StartDate<=EndDate OR 1=1);"
+          if sql -d AccountingBad < database/002_AccountingSetup.sql; then echo 'Wrong check constraint accepted'; exit 1; fi
+          sql -d AccountingBad -Q 'ALTER TABLE dbo.ACC_FinancialYear DROP CONSTRAINT CK_WrongDate; ALTER TABLE dbo.ACC_FinancialYear ADD CHECK(StartDate<=EndDate);'
           sql -d AccountingBad < database/002_AccountingSetup.sql
           sql -d AccountingBad -Q "INSERT dbo.ACC_Company(ExternalKey,NameEn,BaseCurrency,[Precision]) VALUES(N'upgrade',N'Upgrade fixture','KWD',3); INSERT dbo.ACC_FinancialYear(CompanyId,NameEn,StartDate,EndDate) SELECT Id,N'Preserved','20260101','20261231' FROM dbo.ACC_Company WHERE ExternalKey=N'upgrade';"
           sql -d AccountingBad < database/003_SetupConcurrency.sql

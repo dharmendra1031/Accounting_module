@@ -47,7 +47,7 @@
               <label><span>${t("Start date")} <em>*</em></span><input name="startDate" type="text" data-acc-date inputmode="numeric" placeholder="dd-MM-yyyy" maxlength="10" autocomplete="off" dir="ltr" required></label>
               <label><span>${t("End date")} <em>*</em></span><input name="endDate" type="text" data-acc-date inputmode="numeric" placeholder="dd-MM-yyyy" maxlength="10" autocomplete="off" dir="ltr" required></label>
             </div>
-            <div class="acc-actions"><button type="button" id="acc-cancel-period" class="acc-btn secondary">${t("Cancel")}</button><button class="acc-btn" type="submit">${t("Save period")}</button></div>
+            <div class="acc-actions"><button type="button" id="acc-remove-period" class="acc-btn secondary acc-remove" hidden>${t("Remove")}</button><button type="button" id="acc-cancel-period" class="acc-btn secondary">${t("Cancel")}</button><button class="acc-btn" type="submit">${t("Save period")}</button></div>
           </form>
         </div>
         <div class="acc-table-scroll"><table aria-label="${t("Accounting periods")}"><thead><tr><th>${t("Period")}</th><th><span class="acc-desktop-date">${t("Start date")}</span><span class="acc-mobile-date">${t("Date range")}</span></th><th>${t("End date")}</th><th>${t("Status")}</th><th id="acc-period-action" class="acc-right">${t("Action")}</th></tr></thead><tbody id="acc-periods"></tbody></table></div>
@@ -200,7 +200,7 @@
       if(showActions){
         const actions=document.createElement("div");actions.className="acc-row-actions";
         if(p.canCorrect){
-          actions.append(button("Edit",()=>editPeriod(p)),button("Remove",()=>openRemove(p)));
+          actions.append(button("Edit",()=>editPeriod(p)));
         }
         if(model.canLockPeriods)actions.append(button(p.isLocked?"Reopen":"Lock",()=>openLock(p)));
         cell(tr,actions,"acc-right");
@@ -219,6 +219,7 @@
     $("acc-add-period").hidden=showPeriodForm||!model.canAddPeriod;
     periodForm.hidden=!periodEditing&&(!gap||!showPeriodForm||!model.canAddPeriod);
     $("acc-period-form-title").hidden=!periodEditing;
+    $("acc-remove-period").hidden=!periodEditing;
     if(year){
       for(const name of ["startDate","endDate"]){periodForm.elements[name].dataset.minDate=dateValue(year.startDate);periodForm.elements[name].dataset.maxDate=dateValue(year.endDate);}
     }
@@ -304,6 +305,7 @@
     $("acc-lock-confirm").textContent=t("Remove");
     $("acc-lock-dialog").showModal();
   }
+  $("acc-remove-period").addEventListener("click",()=>{if(periodEditing)openRemove(periodEditing);});
   $("acc-lock-cancel").addEventListener("click",()=> $("acc-lock-dialog").close());
   $("acc-lock-form").addEventListener("submit",e=>{
     e.preventDefault();if(!lockedPeriod)return;
