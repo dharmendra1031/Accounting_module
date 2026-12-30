@@ -1,0 +1,38 @@
+name: Accounting foundation
+on:
+  push:
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build samples/Accounting.Demo/Accounting.Demo.csproj -c Release
+      - run: dotnet run --project tests/Accounting.Core.Tests/Accounting.Core.Tests.csproj -c Release
+      - name: MVC smoke
+        shell: bash
+        run: |
+          dotnet run --project samples/Accounting.Demo/Accounting.Demo.csproj -c Release --no-build --urls http://127.0.0.1:5077 > /tmp/accounting-demo.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/accounting-demo.log' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:5077/Accounts -o /tmp/accounts.html && break; sleep 1; done
+          grep -q 'Accounting module foundation' /tmp/accounts.html
+  sql:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: SQL Server disposable schema smoke
+        shell: bash
+        run: |
+          password="LocalTest-$(openssl rand -hex 16)!"
+          docker run -d --name accounting-sql -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$password" mcr.microsoft.com/mssql/server:2022-latest
+          trap 'docker rm -f accounting-sql >/dev/null 2>&1 || true' EXIT
+          sql() { docker exec -i accounting-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$password" -C -b "$@"; }
+          for i in {1..60}; do if sql -Q 'SELECT 1' >/dev/null 2>&1; then break; fi; sleep 2; done
+          sql -Q 'CREATE DATABASE AccountingSmoke'
+          sql -d AccountingSmoke < database/001_AccountingFoundation.sql
+          sql -d AccountingSmoke < database/001_AccountingFoundation.sql
+          sql -d AccountingSmoke < tests/sql/FoundationSmoke.sql
