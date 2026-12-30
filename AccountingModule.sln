@@ -1,0 +1,48 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Accounting.Core", "src\Accounting.Core\Accounting.Core.csproj", "{A778D1B1-DBF4-49D2-9D2B-E670CD3462BD}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Accounting.SqlServer", "src\Accounting.SqlServer\Accounting.SqlServer.csproj", "{6A40B477-0364-4839-8021-D763DCFAE5A5}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Accounting.Mvc", "src\Accounting.Mvc\Accounting.Mvc.csproj", "{D1C11230-2441-4087-BAEE-2C0CB6C34C7F}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Accounting.Demo", "samples\Accounting.Demo\Accounting.Demo.csproj", "{F52C1253-9BB2-4E88-B31F-BD980800178B}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Accounting.Core.Tests", "tests\Accounting.Core.Tests\Accounting.Core.Tests.csproj", "{196A55EC-8CC4-4FE7-B278-7F4C34E1DCDD}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Accounting.SqlServer.Tests", "tests\Accounting.SqlServer.Tests\Accounting.SqlServer.Tests.csproj", "{815BF5E0-D525-48D7-8490-1CA10DD990D9}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A778D1B1-DBF4-49D2-9D2B-E670CD3462BD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A778D1B1-DBF4-49D2-9D2B-E670CD3462BD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A778D1B1-DBF4-49D2-9D2B-E670CD3462BD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A778D1B1-DBF4-49D2-9D2B-E670CD3462BD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6A40B477-0364-4839-8021-D763DCFAE5A5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6A40B477-0364-4839-8021-D763DCFAE5A5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6A40B477-0364-4839-8021-D763DCFAE5A5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6A40B477-0364-4839-8021-D763DCFAE5A5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D1C11230-2441-4087-BAEE-2C0CB6C34C7F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D1C11230-2441-4087-BAEE-2C0CB6C34C7F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D1C11230-2441-4087-BAEE-2C0CB6C34C7F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D1C11230-2441-4087-BAEE-2C0CB6C34C7F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F52C1253-9BB2-4E88-B31F-BD980800178B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F52C1253-9BB2-4E88-B31F-BD980800178B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F52C1253-9BB2-4E88-B31F-BD980800178B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F52C1253-9BB2-4E88-B31F-BD980800178B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{196A55EC-8CC4-4FE7-B278-7F4C34E1DCDD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{196A55EC-8CC4-4FE7-B278-7F4C34E1DCDD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{196A55EC-8CC4-4FE7-B278-7F4C34E1DCDD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{196A55EC-8CC4-4FE7-B278-7F4C34E1DCDD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{815BF5E0-D525-48D7-8490-1CA10DD990D9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{815BF5E0-D525-48D7-8490-1CA10DD990D9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{815BF5E0-D525-48D7-8490-1CA10DD990D9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{815BF5E0-D525-48D7-8490-1CA10DD990D9}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

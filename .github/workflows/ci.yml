@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - run: dotnet build samples/Accounting.Demo/Accounting.Demo.csproj -c Release
+      - run: dotnet build AccountingModule.sln -c Release
       - run: dotnet run --project tests/Accounting.Core.Tests/Accounting.Core.Tests.csproj -c Release
       - name: MVC smoke
         shell: bash
@@ -20,6 +20,7 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true; cat /tmp/accounting-demo.log' EXIT
           for i in {1..30}; do curl -fsS http://127.0.0.1:5077/Accounts -o /tmp/accounts.html && break; sleep 1; done
           grep -q 'Accounting module foundation' /tmp/accounts.html
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5077/api/accounts/v1/setup)" = 403
   sql:
     runs-on: ubuntu-24.04
     steps:

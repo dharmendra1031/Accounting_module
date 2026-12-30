@@ -5,6 +5,8 @@ Reusable double-entry accounting and XBRL for .NET applications. SQL Server, ind
 ## Current scope
 Phase 1 foundation: common validator, nine baseline tables and MVC preview. Phase 2 adds company and branch registration, accounting settings, financial years/periods and lock/reopen using a shared portable setup UI. No real voucher posting, client integration or XBRL filing is enabled. See CI for current test status.
 
+Open `AccountingModule.sln` in Visual Studio, or build the solution with `dotnet build AccountingModule.sln`.
+
 ## Run the test demo
 Install database/001_AccountingFoundation.sql and database/002_AccountingSetup.sql in a **disposable** SQL Server database named AccountingDemo. Configure a test connection through environment variables, never commit credentials:
 ```powershell
